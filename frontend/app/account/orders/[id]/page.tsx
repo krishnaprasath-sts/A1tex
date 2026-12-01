@@ -6,6 +6,7 @@ import { RequireAuth } from '@/components/auth/AuthContext'
 import OrderDetail from '@/components/account/OrderDetail'
 
 export const metadata: Metadata = {
+  robots: { index: false, follow: false },
   title: 'Order Details | A1 TEX',
   description: 'View your order details and track delivery status.',
 }

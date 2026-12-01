@@ -56,6 +56,8 @@ export type SidebarItem = {
   Icon: LucideIcon
   badgeKey?: string
   permission?: string
+  /** Sidebar heading this entry sits under; the heading shows once per run of visible entries. */
+  group?: string
 }
 
 export type SidebarSection = {
@@ -63,6 +65,7 @@ export type SidebarSection = {
   Icon: LucideIcon
   children: SidebarItem[]
   permission?: string
+  group?: string
 }
 
 export type SidebarEntry = SidebarItem | SidebarSection
@@ -72,14 +75,14 @@ export function isSidebarSection(entry: SidebarEntry): entry is SidebarSection {
 }
 
 export const sidebarItems: SidebarEntry[] = [
-  { path: '/', label: 'Dashboard', Icon: LayoutDashboard, permission: 'view_dashboard' },
-  { path: '/my-orders', label: 'My Assigned Orders', Icon: Package, permission: 'view_my_orders' },
-  { path: '/announcements', label: 'Announcement Bar', Icon: Megaphone, permission: 'manage_settings' },
-  { path: '/marquee-messages', label: 'Marquee Messages', Icon: ScrollText, permission: 'manage_settings' },
-  { path: '/banners', label: 'Banners', Icon: Image, permission: 'manage_settings' },
+  { path: '/', label: 'Dashboard', Icon: LayoutDashboard, permission: 'view_dashboard', group: 'Home' },
+  { path: '/announcements', label: 'Announcement Bar', Icon: Megaphone, permission: 'manage_settings', group: 'Storefront' },
+  { path: '/marquee-messages', label: 'Marquee Messages', Icon: ScrollText, permission: 'manage_settings', group: 'Storefront' },
+  { path: '/banners', label: 'Banners', Icon: Image, permission: 'manage_settings', group: 'Storefront' },
   {
     label: 'Products',
     Icon: Package,
+    group: 'Catalog',
     permission: 'manage_products',
     children: [
       { path: '/categories', label: 'Categories / Collections', Icon: Boxes, permission: 'manage_products' },
@@ -90,13 +93,14 @@ export const sidebarItems: SidebarEntry[] = [
       { path: '/reviews', label: 'Reviews & Ratings', Icon: MessageSquare, permission: 'manage_products' },
     ],
   },
-  { path: '/customers', label: 'Customers', Icon: Users, permission: 'manage_customers' },
-  { path: '/coupons', label: 'Coupons', Icon: BadgePercent, permission: 'manage_coupons' },
-  { path: '/guest-coupon', label: 'Guest Discount Popup', Icon: BadgePercent, permission: 'manage_settings' },
-  { path: '/invoices', label: 'Invoices', Icon: ClipboardList, permission: 'manage_invoices' },
+  { path: '/customers', label: 'Customers', Icon: Users, permission: 'manage_customers', group: 'Sales' },
+  { path: '/coupons', label: 'Coupons', Icon: BadgePercent, permission: 'manage_coupons', group: 'Sales' },
+  { path: '/guest-coupon', label: 'Guest Discount Popup', Icon: BadgePercent, permission: 'manage_settings', group: 'Sales' },
+  { path: '/invoices', label: 'Invoices', Icon: ClipboardList, permission: 'manage_invoices', group: 'Sales' },
   {
     label: 'Orders',
     Icon: ShoppingBag,
+    group: 'Sales',
     children: [
       { path: '/orders/pending', label: 'New Orders', Icon: ShoppingBag, badgeKey: 'pending' },
       { path: '/orders/confirmed', label: 'Confirmed', Icon: Package, badgeKey: 'confirmed' },
@@ -112,6 +116,7 @@ export const sidebarItems: SidebarEntry[] = [
   {
     label: 'Marketing',
     Icon: Send,
+    group: 'Administration',
     children: [
       { path: '/email-campaigns', label: 'Email Campaigns', Icon: Mail, permission: 'manage_email_campaigns' },
       { path: '/enquiries', label: 'Contact Enquiries', Icon: Mail, permission: 'manage_customers' },
@@ -120,6 +125,7 @@ export const sidebarItems: SidebarEntry[] = [
   {
     label: 'Settings & Team',
     Icon: Settings,
+    group: 'Administration',
     children: [
       { path: '/settings', label: 'Free Shipping Rules', Icon: Settings, permission: 'manage_settings' },
       { path: '/shipping-zones', label: 'Shipping Zones & Rates', Icon: Truck, permission: 'manage_settings' },

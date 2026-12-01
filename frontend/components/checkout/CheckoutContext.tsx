@@ -7,6 +7,9 @@ type CheckoutContextType = {
   setShippingTotal: (val: number) => void
   shippingCalculated: boolean
   setShippingCalculated: (val: boolean) => void
+  /** True once the customer has filled the delivery address (address line, city, state, 6-digit pincode). */
+  addressEntered: boolean
+  setAddressEntered: (val: boolean) => void
   isProcessing: boolean
   setIsProcessing: (val: boolean) => void
   paymentMethod: string
@@ -32,6 +35,7 @@ const CheckoutContext = createContext<CheckoutContextType | null>(null)
 export function CheckoutProvider({ children }: { children: ReactNode }) {
   const [shippingTotal, setShippingTotal] = useState(0)
   const [shippingCalculated, setShippingCalculated] = useState(false)
+  const [addressEntered, setAddressEntered] = useState(false)
   const [isProcessing, setIsProcessing] = useState(false)
   const [paymentMethod, setPaymentMethod] = useState('upi')
   const [razorpayOrderId, setRazorpayOrderId] = useState<string | null>(null)
@@ -46,6 +50,7 @@ export function CheckoutProvider({ children }: { children: ReactNode }) {
     <CheckoutContext.Provider value={{
       shippingTotal, setShippingTotal,
       shippingCalculated, setShippingCalculated,
+      addressEntered, setAddressEntered,
       isProcessing, setIsProcessing,
       paymentMethod, setPaymentMethod,
       razorpayOrderId, setRazorpayOrderId,

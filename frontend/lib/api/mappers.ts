@@ -68,7 +68,7 @@ export function mapToProductCardProduct(p: StorefrontProduct): ProductCardProduc
     image: p.imageUrl || p.image,
     price: p.price,
     oldPrice: p.originalPrice ?? null,
-    badge: p.isNew ? 'New' : p.isBestSeller ? 'Best Seller' : disc ? `${disc}% OFF` : undefined,
+    badge: p.isPrebooking ? 'Pre-Book' : p.isNew ? 'New' : p.isBestSeller ? 'Best Seller' : disc ? `${disc}% OFF` : undefined,
     slug: p.slug || undefined,
     href: p.slug ? `/products/${p.slug}` : undefined,
     colors: colors.length > 0 ? colors : undefined,
@@ -78,7 +78,8 @@ export function mapToProductCardProduct(p: StorefrontProduct): ProductCardProduc
     variantLabel: bestVariant?.label,
     color: cleanColor,
     size: bestVariant?.size,
-    stock: bestVariant?.stockQty ?? p.stockQty,
+    stock: p.isPrebooking ? undefined : (bestVariant?.stockQty ?? p.stockQty),
+    isPrebooking: Boolean(p.isPrebooking),
     enableBackInStockNotify: p.enableBackInStockNotify,
   }
 }

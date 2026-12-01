@@ -6,6 +6,7 @@ import { RequireAuth } from '@/components/auth/AuthContext'
 import AccountDashboard from '@/components/account/AccountDashboard'
 
 export const metadata: Metadata = {
+  robots: { index: false, follow: false },
   title: 'My Account | A1 TEX',
   description: 'Manage your A1 TEX profile, addresses, orders, and wishlist.',
 }

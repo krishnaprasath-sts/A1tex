@@ -5,6 +5,7 @@ import FloatingActions from '@/components/ui/FloatingActions'
 import WishlistContent from '@/components/wishlist/WishlistContent'
 
 export const metadata: Metadata = {
+  robots: { index: false, follow: false },
   title: 'Wishlist | A1 TEX',
   description: 'View your saved A1 TEX products.',
 }

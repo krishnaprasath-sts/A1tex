@@ -3,35 +3,49 @@
 @tailwind utilities;
 
 /* ─── Color Palette ─────────────────────────────────────── */
+/* Plum (#6b2170) for the page area, blue (#169fde) for the sidebar only.
+   The --burgundy names are historical: they hold the primary colour. */
 
 :root {
   color-scheme: light;
-  --bg: #ffffff;
+  --bg: #f4f5fa;
   --panel: #ffffff;
-  --panel-strong: #f8fafc;
-  --text: #0f172a;
-  --muted: #64748b;
-  --line: #e2e8f0;
-  --gold: #fcb900;
-  --gold-soft: #fef3c7;
-  --burgundy: #0284c7;
-  --burgundy-dark: #0369a1;
-  --burgundy-soft: #f0f9ff;
+  --panel-strong: #f5f8fb;
+  --text: #111827;
+  --muted: #4b5563;
+  --line: #e3e8ef;
+  --charcoal: #111827;
+  --gold: #6b2170;
+  --gold-soft: #f5ecf6;
+  --table-head: #6b2170;
+  --burgundy: #6b2170;
+  --burgundy-dark: #4a1650;
+  --burgundy-soft: #f5ecf6;
+  --track: #eef2f6;
+  --card-shadow: 0 6px 20px rgba(15, 40, 60, 0.06);
+  --popover-shadow: 0 12px 32px rgba(15, 40, 60, 0.14);
+  --sidebar-gradient: linear-gradient(180deg, #0e5176 0%, #082c42 100%);
+  --active-pill: linear-gradient(90deg, #1289c2 0%, #169fde 100%);
 }
 
 .dark {
   color-scheme: dark;
-  --bg: #020617;
-  --panel: #0f172a;
-  --panel-strong: #1e293b;
-  --text: #f8fafc;
-  --muted: #94a3b8;
-  --line: #334155;
-  --gold: #fcb900;
-  --gold-soft: #fef3c7;
-  --burgundy: #38bdf8;
-  --burgundy-dark: #0284c7;
-  --burgundy-soft: rgba(56, 189, 248, 0.15);
+  --bg: #0a1118;
+  --panel: #101a24;
+  --panel-strong: #0c141c;
+  --text: #eef4f8;
+  --muted: #9aabb9;
+  --line: #1f2d3a;
+  --charcoal: #eef4f8;
+  --gold: #ca7cd4;
+  --gold-soft: rgba(181, 89, 192, 0.16);
+  --table-head: #381347;
+  --burgundy: #ca7cd4;
+  --burgundy-dark: #b559c0;
+  --burgundy-soft: rgba(181, 89, 192, 0.16);
+  --track: rgba(255, 255, 255, 0.08);
+  --card-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+  --popover-shadow: 0 10px 24px rgba(0, 0, 0, 0.5);
 }
 
 /* ─── Base Resets ───────────────────────────────────────── */
@@ -80,9 +94,191 @@ select {
 
 .admin-card {
   border: 1px solid var(--line);
+  border-radius: 18px;
   background: var(--panel);
-  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05), 0 1px 2px -1px rgba(0, 0, 0, 0.03);
+  box-shadow: var(--card-shadow);
   transition: all 0.2s ease;
+}
+
+/* ─── Buttons & Menus ───────────────────────────────────── */
+
+.admin-btn,
+.admin-btn-primary,
+.admin-btn-outline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 36px;
+  padding: 0 1rem;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 150ms ease, box-shadow 150ms ease, border-color 150ms ease, transform 150ms ease;
+}
+
+.admin-btn,
+.admin-btn-primary {
+  border: 1px solid transparent;
+  background: #6b2170;
+  color: #ffffff;
+  box-shadow: 0 8px 20px rgba(107, 33, 112, 0.28);
+}
+
+.admin-btn:hover:not(:disabled),
+.admin-btn-primary:hover:not(:disabled) {
+  background: #4a1650;
+  box-shadow: 0 10px 26px rgba(107, 33, 112, 0.38);
+  transform: translateY(-1px);
+}
+
+.admin-btn-outline {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--text);
+}
+
+.admin-btn-outline:hover:not(:disabled) {
+  border-color: var(--burgundy);
+  background: var(--burgundy-soft);
+  transform: translateY(-1px);
+}
+
+.admin-btn:active:not(:disabled),
+.admin-btn-primary:active:not(:disabled),
+.admin-btn-outline:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.admin-btn:disabled,
+.admin-btn-primary:disabled,
+.admin-btn-outline:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.admin-btn:focus-visible,
+.admin-btn-primary:focus-visible,
+.admin-btn-outline:focus-visible {
+  outline: 2px solid var(--burgundy);
+  outline-offset: 2px;
+}
+
+.admin-menu {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: var(--popover-shadow);
+}
+
+/* ─── Sidebar ───────────────────────────────────────────── */
+
+.admin-sidebar {
+  background: var(--sidebar-gradient);
+  color: #ffffff;
+}
+
+/* Content column: makes room for the desktop sidebar (the offset is set by AdminLayout). */
+@media (min-width: 1024px) {
+  .admin-main {
+    padding-left: var(--sidebar-offset, 236px);
+  }
+}
+
+.admin-sidebar-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+
+.admin-sidebar-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+}
+
+.admin-sidebar-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.38);
+}
+
+.admin-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 40px;
+  margin-bottom: 3px;
+  padding: 0 0.75rem;
+  border-radius: 12px;
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 13.5px;
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+  transition: background-color 220ms ease, color 200ms ease, box-shadow 260ms ease, transform 180ms ease;
+}
+
+.admin-nav-item svg {
+  flex-shrink: 0;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.admin-nav-item:hover {
+  background-color: rgba(255, 255, 255, 0.08);
+  transform: translateX(3px);
+}
+
+.admin-nav-item:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
+.admin-nav-item.is-active,
+.admin-nav-item.is-active:hover {
+  background: var(--active-pill);
+  color: #ffffff;
+  box-shadow: 0 8px 20px rgba(22, 159, 222, 0.35);
+  transform: none;
+}
+
+.admin-nav-item.is-active svg {
+  color: #ffffff;
+}
+
+/* Order counts beside a menu item: solid white so they read on the dark sidebar and on the active pill. */
+.admin-nav-badge {
+  min-width: 22px;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #0e5176;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+
+.admin-nav-item.is-nested {
+  min-height: 36px;
+  gap: 0.5rem;
+  padding: 0 0.5rem;
+  font-size: 13px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-nav-item,
+  .admin-btn-primary,
+  .admin-btn-outline {
+    transition: none;
+  }
+
+  .admin-nav-item:hover,
+  .admin-btn-primary:hover:not(:disabled),
+  .admin-btn-outline:hover:not(:disabled) {
+    transform: none;
+  }
 }
 
 /* ─── Inputs ────────────────────────────────────────────── */
@@ -90,12 +286,12 @@ select {
 .admin-input {
   width: 100%;
   border: 1px solid var(--line);
-  background: var(--panel-strong);
+  background: var(--panel);
   color: var(--text);
   outline: none;
-  padding: 0.6rem 0.875rem;
-  font-size: 1rem;
-  border-radius: 6px;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  border-radius: 12px;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
@@ -107,6 +303,66 @@ select {
 .admin-input::placeholder {
   color: var(--muted);
   opacity: 0.6;
+}
+
+/* ─── Tables ────────────────────────────────────────────── */
+/* Every table inside the page area: primary-colour header row, light dividers, soft row hover. */
+
+.admin-main table {
+  font-size: 13.5px;
+}
+
+.admin-main thead,
+.admin-main thead tr {
+  border-color: transparent;
+}
+
+.admin-main thead th {
+  background-color: var(--table-head);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+.admin-main thead th :is(button, span, a, label, svg) {
+  color: inherit;
+}
+
+.admin-main thead tr:first-child > th:first-child {
+  border-top-left-radius: 12px;
+}
+
+.admin-main thead tr:first-child > th:last-child {
+  border-top-right-radius: 12px;
+}
+
+.admin-main tbody tr {
+  transition: background-color 120ms ease;
+}
+
+.admin-main tbody tr:hover {
+  background-color: var(--panel-strong);
+}
+
+/* Row actions stay pinned to the right edge when a wide table scrolls sideways. */
+.admin-main .admin-col-actions {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+}
+
+.admin-main tbody td.admin-col-actions {
+  background: var(--panel);
+  box-shadow: -10px 0 12px -10px rgba(15, 40, 60, 0.18);
+  transition: background-color 120ms ease;
+}
+
+.admin-main tbody tr:hover td.admin-col-actions {
+  background: var(--panel-strong);
 }
 
 /* ─── Table Row Hover ───────────────────────────────────── */

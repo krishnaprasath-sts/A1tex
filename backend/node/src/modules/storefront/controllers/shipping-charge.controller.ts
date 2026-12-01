@@ -1,7 +1,7 @@
 import { Request, Response } from 'express'
 import { Op } from 'sequelize'
 import { ShippingRate } from '../../../models/shipping-rate.model.js'
-import { getShippingConfig } from '../../../services/settings.service.js'
+import { getShippingConfig, computeShippingCharge, shippingUnitsFor } from '../../../services/settings.service.js'
 import { AppError } from '../../../utils/http.js'
 
 function normalizeCourierName(input: string): string {
@@ -26,6 +26,10 @@ export const getShippingCharge = async (req: Request, res: Response) => {
   const stateQuery = typeof req.query.state === 'string' ? req.query.state.trim() : ''
   const courierQuery = typeof req.query.courier === 'string' ? req.query.courier.trim() : ''
   const subtotal = typeof req.query.subtotal === 'string' ? parseFloat(req.query.subtotal) : 0
+  // Number of pieces (sarees) in the parcel — one piece = one 500 g unit.
+  const qtyRaw = typeof req.query.qty === 'string' ? parseInt(req.query.qty, 10) : 1
+  const quantity = Number.isFinite(qtyRaw) && qtyRaw > 0 ? qtyRaw : 1
+  const units = shippingUnitsFor([{ quantity }])
 
   if (!stateQuery) {
     throw new AppError(400, 'State query parameter is required.')
@@ -37,6 +41,10 @@ export const getShippingCharge = async (req: Request, res: Response) => {
   // If specific courier is requested
   if (courierQuery) {
     const courierCanonical = normalizeCourierName(courierQuery)
+    // The state comes from the request, so it is escaped before it goes into the raw ORDER BY below.
+    const db = ShippingRate.sequelize!
+    const stateExact = db.escape(stateQuery)
+    const stateLike = db.escape(`%${stateQuery}%`)
 
     // Try finding exact state match, or fallback to 'All India'
     const rate = await ShippingRate.findOne({
@@ -51,7 +59,7 @@ export const getShippingCharge = async (req: Request, res: Response) => {
       },
       order: [
         // Exact state match takes priority over 'All India'
-        [ShippingRate.sequelize!.literal(`CASE WHEN state = '${stateQuery}' THEN 0 WHEN state LIKE '%${stateQuery}%' THEN 1 ELSE 2 END`), 'ASC'],
+        [db.literal(`CASE WHEN state = ${stateExact} THEN 0 WHEN state LIKE ${stateLike} THEN 1 ELSE 2 END`), 'ASC'],
       ],
     })
 
@@ -67,7 +75,7 @@ export const getShippingCharge = async (req: Request, res: Response) => {
     }
 
     const baseAmount = Number(rate.get('amount'))
-    const finalAmount = freeShipping ? 0 : baseAmount
+    const finalAmount = freeShipping ? 0 : computeShippingCharge(baseAmount, units)
 
     return res.json({
       available: true,
@@ -76,6 +84,8 @@ export const getShippingCharge = async (req: Request, res: Response) => {
       state: stateQuery,
       amount: finalAmount,
       originalAmount: baseAmount,
+      baseAmount,
+      units,
       isFreeShipping: freeShipping,
       estimatedDays: rate.get('estimatedDays') || '3-5 business days',
     })
@@ -106,7 +116,7 @@ export const getShippingCharge = async (req: Request, res: Response) => {
 
   const options = Array.from(courierMap.values()).map(r => {
     const baseAmount = Number(r.get('amount'))
-    const finalAmount = freeShipping ? 0 : baseAmount
+    const finalAmount = freeShipping ? 0 : computeShippingCharge(baseAmount, units)
     const name = r.get('courierService') as string
     return {
       id: getCourierCode(name),
@@ -116,6 +126,8 @@ export const getShippingCharge = async (req: Request, res: Response) => {
       rate: finalAmount,
       amount: finalAmount,
       originalAmount: baseAmount,
+      baseAmount,
+      units,
       isFreeShipping: freeShipping,
       estimatedDays: r.get('estimatedDays') || '3-5 business days',
       available: true,
@@ -134,6 +146,8 @@ export const getShippingCharge = async (req: Request, res: Response) => {
   res.json({
     state: stateQuery,
     subtotal,
+    quantity,
+    units,
     freeShipping,
     couriers: options,
   })

@@ -27,10 +27,69 @@ export const getCategories = async (req: Request, res: Response) => {
   res.json({ categories: categories.map(mapCategory) })
 }
 
+/**
+ * What the storefront's sitemap.xml should list: every public product, and the categories that
+ * have products to show. `emptyListings` names the fixed listing pages (/men, /sale…) that are empty
+ * right now; the storefront marks an empty list "noindex", so it must not be in the sitemap either.
+ */
+export const getSitemapEntries = async (_req: Request, res: Response) => {
+  const [products, categories] = await Promise.all([
+    Product.findAll({
+      where: { status: 'active' },
+      attributes: ['slug', 'updatedAt', 'categoryId', 'subCategoryId', 'gender', 'isPrebooking', 'originalPrice'],
+      order: [['id', 'ASC']],
+      raw: true,
+    }) as Promise<any[]>,
+    Category.findAll({ where: { active: true }, attributes: ['id', 'parentId', 'slug', 'name', 'updatedAt'], order: [['id', 'ASC']] }),
+  ])
+
+  // A category page lists its own products and those of its sub-categories (see getProducts).
+  const stocked = new Set<number>()
+  for (const product of products) {
+    if (product.categoryId) stocked.add(Number(product.categoryId))
+    if (product.subCategoryId) stocked.add(Number(product.subCategoryId))
+  }
+  for (const category of categories) {
+    const parentId = Number(category.get('parentId'))
+    if (parentId && stocked.has(Number(category.get('id')))) stocked.add(parentId)
+  }
+
+  // The gender pages also show unisex products.
+  const forGender = (gender: string) => products.some(p => p.gender === gender || p.gender === 'unisex')
+  const listings: Record<string, boolean> = {
+    '/women': forGender('women'),
+    '/men': forGender('men'),
+    '/kids': forGender('kids'),
+    '/sale': products.some(p => Number(p.originalPrice) > 0),
+    '/pre-booking': products.some(p => Boolean(p.isPrebooking)),
+  }
+
+  res.set('Cache-Control', 'public, max-age=600')
+  res.json({
+    products: products
+      .map(p => ({ slug: String(p.slug || ''), updatedAt: p.updatedAt || null }))
+      .filter(e => e.slug),
+    categories: categories
+      .filter(row => stocked.has(Number(row.get('id'))))
+      .map(row => ({ slug: String(mapCategory(row).slug || ''), updatedAt: row.get('updatedAt') || null }))
+      .filter(e => e.slug),
+    emptyListings: Object.keys(listings).filter(path => !listings[path]),
+  })
+}
+
+/**
+ * Active categories saved without a slug that the storefront addresses by this one. mapCategory
+ * makes a slug from the name for them, so links and menus use it even though the column is empty.
+ */
+async function slugLessCategoriesAddressedAs(slug: string) {
+  const rows = await Category.findAll({ where: { active: true, [Op.or]: [{ slug: null }, { slug: '' }] } })
+  return rows.filter(row => mapCategory(row).slug === slug)
+}
+
 export const getCategoryBySlug = async (req: Request, res: Response) => {
   const category = await Category.findOne({
     where: { slug: req.params.slug, active: true },
-  })
+  }) || (await slugLessCategoriesAddressedAs(String(req.params.slug || '')))[0]
   if (!category) return res.status(404).json({ message: 'Category not found' })
   res.json({ category: mapCategory(category) })
 }
@@ -54,6 +113,7 @@ export const getProducts = async (req: Request, res: Response) => {
   const categoryId = req.query.categoryId ? Number(req.query.categoryId) : undefined
   const section = typeof req.query.section === 'string' ? req.query.section.trim() : undefined
   const gender = typeof req.query.gender === 'string' ? req.query.gender.trim() : undefined
+  const prebookingOnly = req.query.prebooking === '1' || req.query.prebooking === 'true'
   // ids filter for guest wishlist preview (comma-separated product IDs)
   const idsParam = typeof req.query.ids === 'string' ? req.query.ids.trim() : ''
   const filterIds = idsParam
@@ -74,7 +134,10 @@ export const getProducts = async (req: Request, res: Response) => {
       attributes: ['id'],
       raw: true,
     }) as any[]
-    const parentIds = matchedParents.map(c => c.id)
+    const parentIds: number[] = matchedParents.map(c => c.id)
+    if (parentIds.length === 0) {
+      parentIds.push(...(await slugLessCategoriesAddressedAs(section)).map(row => Number(row.get('id'))))
+    }
     const childCats = await Category.findAll({
       where: {
         active: true,
@@ -136,8 +199,9 @@ export const getProducts = async (req: Request, res: Response) => {
   const products = await Product.findAll({
     where: {
       status: 'active',
+      ...(prebookingOnly ? { isPrebooking: true } : {}),
       ...(filterIds ? { id: { [Op.in]: filterIds } } : {}),
-      ...(!filterIds && gender ? { gender } : {}),
+      ...(!filterIds && gender ? { gender: { [Op.in]: [gender, 'unisex'] } } : {}),
       ...(!filterIds && categoryIds ? {
         [Op.or]: [
           { categoryId: { [Op.in]: categoryIds } },

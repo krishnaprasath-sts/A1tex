@@ -1,162 +1,17 @@
 import { Router } from 'express'
-import { z } from 'zod'
 import { createHmac } from 'crypto'
-import { Order, OrderItem, Customer, Product, ProductVariant } from '../../models/index.js'
-import { mapShiprocketStatus } from '../../services/shiprocket.service.js'
-import { sendShippingEmail, sendDeliveryEmail, sendOutForDeliveryEmail, sendRtoEmail, sendReturnedEmail, sendCancellationEmail } from '../../services/email.service.js'
+import { Order } from '../../models/index.js'
 import { env } from '../../config/env.js'
 import { processPaidOrder } from '../storefront/controllers/order.controller.js'
+import { handleShiprocketWebhook } from './shiprocket-webhook.js'
 
 const router = Router()
 
-const shiprocketWebhookSchema = z.object({
-  order_id: z.string(),
-  shipment_id: z.union([z.number(), z.string()]),
-  awb_code: z.string().optional(),
-  status: z.string(),
-  current_status: z.string().optional(),
-  courier_name: z.string().optional(),
-  delivery_date: z.string().optional(),
-  rto_date: z.string().optional(),
-  rto_reason: z.string().optional(),
-})
-
-router.post('/shiprocket', async (req, res) => {
-  try {
-    const rawBody = req.body?.data
-      ? (typeof req.body.data === 'string' ? JSON.parse(req.body.data) : req.body.data)
-      : req.body
-
-    const parsed = shiprocketWebhookSchema.parse(rawBody)
-    const internalStatus = mapShiprocketStatus(parsed.status)
-
-    if (!internalStatus) {
-      return res.status(200).json({ ok: true, skipped: `Unknown Shiprocket status: ${parsed.status}` })
-    }
-
-    const order = await Order.findOne({ where: { orderNumber: parsed.order_id } })
-    if (!order) {
-      return res.status(200).json({ ok: false, reason: `Order ${parsed.order_id} not found` })
-    }
-
-    const currentStatus = order.getDataValue('status') as string
-
-    const existingMeta = (order.get({ plain: true }) as any).metadata || {}
-    const updates: Record<string, unknown> = {
-      status: internalStatus,
-      metadata: {
-        ...existingMeta,
-        shiprocketShipmentId: parsed.shipment_id,
-        shiprocketStatus: parsed.status,
-        shiprocketCourierName: parsed.courier_name,
-        shiprocketDeliveryDate: parsed.delivery_date,
-        shiprocketRtoDate: parsed.rto_date,
-        shiprocketRtoReason: parsed.rto_reason,
-      },
-    }
-
-    if (parsed.awb_code) {
-      (updates.metadata as Record<string, unknown>).shiprocketAwbCode = parsed.awb_code
-    }
-
-    if (internalStatus === 'delivered') {
-      updates.deliveredAt = new Date()
-    }
-
-    if (!order.getDataValue('trackingNumber') && parsed.awb_code) {
-      updates.trackingNumber = parsed.awb_code
-    }
-
-    // 'cancelled' (courier-side auto-cancel) and 'returned' (parcel physically handed back)
-    // both mean stock should come back into inventory, same as the admin-initiated cancel/
-    // return flows — restore it here too, guarded the same way (only if we're past
-    // pending_payment, i.e. stock was actually deducted, and only once per transition).
-    const isNewTransition = currentStatus !== internalStatus
-    if (isNewTransition && currentStatus !== 'pending_payment' && currentStatus !== 'cancelled' && currentStatus !== 'returned' && (internalStatus === 'cancelled' || internalStatus === 'returned')) {
-      const orderItems = await OrderItem.findAll({ where: { orderId: order.getDataValue('id') } })
-      for (const item of orderItems) {
-        const itemPlain = item.get({ plain: true }) as any
-        if (itemPlain.variantId) {
-          await ProductVariant.increment('stockQty', { by: itemPlain.quantity, where: { id: itemPlain.variantId } })
-        } else if (itemPlain.productId) {
-          await Product.increment('stockQty', { by: itemPlain.quantity, where: { id: itemPlain.productId } })
-        }
-      }
-    }
-
-    await order.update(updates)
-
-    const details: Record<string, unknown> = {
-      from: currentStatus,
-      to: internalStatus,
-      shiprocketStatus: parsed.status,
-      shipmentId: parsed.shipment_id,
-    }
-
-    try {
-      const { writeAuditLog } = await import('../../services/audit.service.js')
-      await writeAuditLog({
-        action: 'WEBHOOK',
-        entity: 'order',
-        entityId: order.getDataValue('id') as number,
-        details,
-      })
-    } catch {
-    }
-
-    // Send customer email notifications for key status changes via webhook.
-    // Shiprocket's SHIPPED and PICKUP raw statuses both map to our internal 'dispatched',
-    // and couriers can redeliver the same webhook — only email when this is genuinely a
-    // NEW status the order is entering (currentStatus !== internalStatus), otherwise a
-    // second callback for the same status (or one that arrives after an admin already
-    // manually moved the order to that status) would re-send the same email.
-    if (isNewTransition) {
-      const freshOrder = await Order.findByPk(order.getDataValue('id'), {
-        include: [{ model: OrderItem, as: 'items' }, { model: Customer }],
-      })
-      if (freshOrder) {
-        const plainOrder = freshOrder.get({ plain: true }) as Record<string, unknown>
-        const custEmail = ((plainOrder.Customer as Record<string, unknown> | undefined)?.email as string)
-          || (plainOrder.customerEmail as string)
-        if (custEmail) {
-          if (internalStatus === 'dispatched') {
-            sendShippingEmail(custEmail, plainOrder).catch((err: any) => {
-              console.error(`[Webhook] Shipping email failed for ${parsed.order_id}:`, err.message)
-            })
-          } else if (internalStatus === 'out_for_delivery') {
-            sendOutForDeliveryEmail(custEmail, plainOrder).catch((err: any) => {
-              console.error(`[Webhook] Out-for-delivery email failed for ${parsed.order_id}:`, err.message)
-            })
-          } else if (internalStatus === 'delivered') {
-            sendDeliveryEmail(custEmail, plainOrder).catch((err: any) => {
-              console.error(`[Webhook] Delivery email failed for ${parsed.order_id}:`, err.message)
-            })
-          } else if (internalStatus === 'rto') {
-            sendRtoEmail(custEmail, plainOrder).catch((err: any) => {
-              console.error(`[Webhook] RTO email failed for ${parsed.order_id}:`, err.message)
-            })
-          } else if (internalStatus === 'returned') {
-            sendReturnedEmail(custEmail, plainOrder).catch((err: any) => {
-              console.error(`[Webhook] Returned email failed for ${parsed.order_id}:`, err.message)
-            })
-          } else if (internalStatus === 'cancelled') {
-            sendCancellationEmail(custEmail, plainOrder).catch((err: any) => {
-              console.error(`[Webhook] Cancellation email failed for ${parsed.order_id}:`, err.message)
-            })
-          }
-        }
-      }
-    }
-
-    res.status(200).json({ ok: true, orderId: parsed.order_id, newStatus: internalStatus })
-  } catch (err: any) {
-    if (err instanceof z.ZodError) {
-      return res.status(200).json({ ok: false, reason: 'Validation failed', issues: err.issues })
-    }
-    console.error('Webhook error:', err)
-    res.status(200).json({ ok: false, reason: err.message })
-  }
-})
+// ─── Shiprocket tracking webhook ──────────────────────
+// Shiprocket refuses webhook URLs containing "shiprocket", "kartrocket", "sr" or "kr", so the
+// address to register there is /api/webhook/delivery-updates. The old path is kept as an alias.
+router.post('/delivery-updates', handleShiprocketWebhook)
+router.post('/shiprocket', handleShiprocketWebhook)
 
 // ─── Razorpay Webhook ─────────────────────────────────
 router.post('/razorpay', async (req, res) => {

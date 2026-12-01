@@ -112,7 +112,7 @@ export default function AnnouncementFormPage() {
         <button
           type="button"
           onClick={() => navigate(config.path)}
-          className="inline-flex items-center gap-2 rounded border border-[var(--line)] px-3 py-2 text-sm font-semibold text-[var(--gold)] transition-colors hover:bg-[var(--burgundy-soft)]"
+          className="inline-flex items-center gap-2 rounded-full border border-[var(--line)] px-3 py-2 text-sm font-semibold text-[var(--text)] transition-colors hover:bg-[var(--burgundy-soft)]"
         >
           <ArrowLeft className="h-4 w-4" />
           <span>Back to {config.title}</span>
@@ -127,10 +127,10 @@ export default function AnnouncementFormPage() {
               {isEdit ? <Check className="h-5 w-5" /> : <Plus className="h-5 w-5" />}
             </div>
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-[var(--burgundy)]">
+              <p className="text-[12.5px] text-[var(--muted)]">
                 {config.eyebrow}
               </p>
-              <h1 className="font-display text-2xl font-semibold text-[var(--gold)] md:text-3xl">
+              <h1 className="text-[22px] font-bold tracking-[-0.02em] text-[var(--text)]">
                 {isEdit ? 'Update' : 'Create'} Announcement Bar
               </h1>
             </div>
@@ -141,7 +141,7 @@ export default function AnnouncementFormPage() {
           <div className="grid gap-6 md:grid-cols-2">
             {/* Message Field */}
             <div className="md:col-span-2 space-y-2">
-              <label className="block text-[14px] font-bold uppercase tracking-widest text-[var(--muted)]">
+              <label className="block text-[12.5px] font-semibold text-[var(--text)]">
                 Message <span className="text-red-400">*</span>
               </label>
               <input
@@ -164,7 +164,7 @@ export default function AnnouncementFormPage() {
                   type="checkbox"
                   checked={active}
                   onChange={e => setActive(e.target.checked)}
-                  className="h-4 w-4 accent-[#520001]"
+                  className="h-4 w-4 accent-[#6b2170]"
                 />
                 <span className="text-sm font-semibold text-[var(--text)]">Active</span>
               </label>
@@ -182,14 +182,14 @@ export default function AnnouncementFormPage() {
             <button
               type="button"
               onClick={() => navigate(config.path)}
-              className="rounded border border-[var(--line)] px-5 py-2.5 text-sm font-bold text-[var(--gold)] transition-colors hover:bg-[var(--burgundy-soft)]"
+              className="rounded-full border border-[var(--line)] px-5 py-2.5 text-sm font-semibold text-[var(--text)] transition-colors hover:bg-[var(--burgundy-soft)]"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={!isValid || saveMutation.isPending}
-              className="inline-flex items-center justify-center gap-2 rounded bg-[var(--gold)] px-6 py-2.5 text-sm font-bold uppercase tracking-[0.14em] text-white transition-colors hover:opacity-90 disabled:opacity-50"
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-[var(--burgundy)] px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:opacity-90 disabled:opacity-50"
             >
               {saveMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
               {saveMutation.isPending ? 'Saving…' : isEdit ? 'Update Announcement Bar' : 'Create Announcement Bar'}

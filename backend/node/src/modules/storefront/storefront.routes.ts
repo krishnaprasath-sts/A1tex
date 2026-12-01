@@ -46,6 +46,7 @@ router.get('/navigation', asyncHandler(navigationController.getNavigation))
 
 /* ── Catalog / Content Routes ─── */
 router.get('/categories', asyncHandler(catalogController.getCategories))
+router.get('/sitemap', asyncHandler(catalogController.getSitemapEntries))
 router.get('/categories/by-slug/:slug', asyncHandler(catalogController.getCategoryBySlug))
 router.get('/banners', asyncHandler(catalogController.getBanners))
 router.get('/products', asyncHandler(catalogController.getProducts))

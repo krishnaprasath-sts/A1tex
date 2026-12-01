@@ -14,6 +14,7 @@ import {
   syncInvoiceStatus,
   getInvoiceForOrder,
   listInvoices,
+  getInvoicesForSalesDetailsExport,
   getOrderWithInvoice,
   bulkGenerateInvoices,
 } from '../../../services/invoice.service.js'
@@ -25,12 +26,30 @@ import { writeAuditLog } from '../../../services/audit.service.js'
 import { AppError } from '../../../utils/http.js'
 import { adminId, idParam } from './utils.js'
 
+const monthParam = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'month must be YYYY-MM').optional()
+const dateParam = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'date must be YYYY-MM-DD').optional()
+
 export const invoiceListSchema = z.object({
   page: z.coerce.number().int().positive().default(1),
   perPage: z.coerce.number().int().positive().max(100).default(20),
   search: z.string().optional(),
   status: z.enum(['paid', 'unpaid', 'cancelled']).optional(),
+  month: monthParam,
+  from: dateParam,
+  to: dateParam,
 })
+
+function salesDetailsFilename(params: { month?: string; from?: string; to?: string }): string {
+  if (params.month) {
+    const [y, m] = params.month.split('-').map(Number)
+    const label = new Date(Date.UTC(y, m - 1, 1)).toLocaleString('en-IN', { month: 'short', year: 'numeric', timeZone: 'UTC' })
+    return `Sales Details - ${label}.xlsx`
+  }
+  if (params.from || params.to) {
+    return `Sales Details - ${params.from || 'start'} to ${params.to || 'today'}.xlsx`
+  }
+  return 'Sales Details.xlsx'
+}
 
 export const createInvoice = async (req: Request, res: Response) => {
   const { id } = idParam.parse(req.params)
@@ -145,12 +164,18 @@ export const bulkCreateInvoices = async (req: Request, res: Response) => {
 
 export const exportInvoicesExcel = async (req: Request, res: Response) => {
   const params = invoiceListSchema.extend({ perPage: z.coerce.number().int().positive().default(10000) }).parse(req.query)
-  const data = await listInvoices(params)
+  const items = await getInvoicesForSalesDetailsExport({
+    search: params.search,
+    status: params.status,
+    month: params.month,
+    from: params.from,
+    to: params.to,
+  })
 
-  const buffer = await generateInvoiceExcel(data.items)
+  const buffer = await generateInvoiceExcel(items)
 
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-  res.setHeader('Content-Disposition', `attachment; filename="invoices-${new Date().toISOString().slice(0, 10)}.xlsx"`)
+  res.setHeader('Content-Disposition', `attachment; filename="${salesDetailsFilename(params)}"`)
   res.send(buffer)
 }
 

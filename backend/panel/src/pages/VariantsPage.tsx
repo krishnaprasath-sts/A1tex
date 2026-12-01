@@ -2,42 +2,28 @@ import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  ArrowLeft, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Edit3, FileUp, Image as ImageIcon,
+  ArrowLeft, Check, ChevronDown, ChevronRight, Copy, Edit3, FileUp, Image as ImageIcon,
   Layers, Loader2, Plus, Search, Trash2, X,
 } from 'lucide-react'
 import { createVariant, deleteVariant, deleteVariantImage, downloadVariantImportSampleUrl, importVariants, listAllVariants, listResource, resolveImageUrl, updateVariant, uploadVariantImage, uploadVariantMainImage } from '../services/api'
+import Pagination, { PageSizeBar, usePageSize } from '../components/Pagination'
+import { SIZE_PRESETS, SIZE_LABELS, addSize, buildSizeStock, coerceAudience, toggleSize } from '../services/sizePresets'
 import { DeleteConfirmDialog, itemLabel } from './ResourceShared'
 
-const ITEMS_PER_PAGE = 20
 
 const variantTypeLabels: Record<string, string> = {
   color: 'Color',
   size: 'Size',
 }
 
-type ProductAudience = 'women' | 'kids' | 'men' | 'unisex'
-
-const SIZE_PRESETS: Record<ProductAudience, string[]> = {
-  women: ['Free Size', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'],
-  men: ['S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL'],
-  kids: ['0-6M', '6-12M', '1-2Y', '2-3Y', '3-4Y', '4-5Y', '5-6Y', '6-7Y', '7-8Y', '8-10Y', '10-12Y', '12-14Y'],
-  unisex: ['Free Size', 'S', 'M', 'L', 'XL', 'XXL'],
-}
-
-function coerceAudience(value: unknown): ProductAudience {
-  const audience = String(value || '').toLowerCase()
-  if (audience === 'kids' || audience === 'boys' || audience === 'girls') return 'kids'
-  if (audience === 'men') return 'men'
-  if (audience === 'unisex') return 'unisex'
-  return 'women'
-}
 
 
 const emptyForm = () => ({
   variantType: 'color' as 'color' | 'size',
   colorName: '',
   colorHex: '#000000',
-  size: '',
+  // Multi-select on create (one variant per size); single value when editing.
+  sizes: [] as string[],
   sku: '',
   price: '',
   originalPrice: '',
@@ -53,6 +39,7 @@ export default function VariantsPage() {
   const [searchParams] = useSearchParams()
   const productId = searchParams.get('productId') ? Number(searchParams.get('productId')) : undefined
   const [currentPage, setCurrentPage] = useState(1)
+  const [pageSize, setPageSize] = usePageSize('variants')
   const queryClient = useQueryClient()
 
   const [showModal, setShowModal] = useState(false)
@@ -65,6 +52,8 @@ export default function VariantsPage() {
 
 
   const [sizeInput, setSizeInput] = useState('')
+  // Optional per-size stock override on multi-size create (keyed by size, '' = use shared Stock Qty)
+  const [sizeStockMap, setSizeStockMap] = useState<Record<string, string>>({})
   const [variantImageUrl, setVariantImageUrl] = useState('')
   const [variantImages, setVariantImages] = useState<any[]>([])
   const [uploadingMain, setUploadingMain] = useState(false)
@@ -98,8 +87,8 @@ export default function VariantsPage() {
   const createGalleryFileRef = useRef<HTMLInputElement>(null)
 
   const { data, isLoading, refetch } = useQuery({
-    queryKey: ['admin-variants', currentPage, productId, search],
-    queryFn: () => listAllVariants(currentPage, ITEMS_PER_PAGE, productId, search || undefined),
+    queryKey: ['admin-variants', currentPage, pageSize, productId, search],
+    queryFn: () => listAllVariants(currentPage, pageSize, productId, search || undefined),
   })
 
   const { data: productData } = useQuery({
@@ -108,7 +97,7 @@ export default function VariantsPage() {
   })
 
   const items = data?.items || []
-  const totalPages = data?.totalPages ?? 1
+  const totalItems = data?.total ?? 0
   const products = productData?.items || []
   const selectedProduct = productId
     ? products.find((p: any) => Number(p.id) === productId) || (items[0] as any)?.Product
@@ -116,9 +105,37 @@ export default function VariantsPage() {
   const productName: string = selectedProduct?.name || (items[0] as any)?.Product?.name
   const productAudience = coerceAudience(selectedProduct?.gender || (items[0] as any)?.Product?.gender)
   const sizePresets = SIZE_PRESETS[productAudience] || SIZE_PRESETS.women
+  const sizeLabels = SIZE_LABELS[productAudience] || SIZE_LABELS.women
   const computedVariantType: 'color' | 'size' = form.colorName.trim() ? 'color' : 'size'
   const [showClonePicker, setShowClonePicker] = useState(false)
   const cloneRef = useRef<HTMLDivElement>(null)
+
+  // Searchable product picker (only shown when the page is not scoped to a product)
+  const [productSearch, setProductSearch] = useState('')
+  const [showProductList, setShowProductList] = useState(false)
+  const productPickerRef = useRef<HTMLDivElement>(null)
+  const productSearchTerm = productSearch.trim().toLowerCase()
+  const filteredProducts: any[] = productSearchTerm
+    ? products.filter((p: any) => {
+        const hay = [p.name, p.code, p.slug, String(p.id), p.category].filter(Boolean).join(' ').toLowerCase()
+        return productSearchTerm.split(/\s+/).every(term => hay.includes(term))
+      })
+    : products
+  const selectedProductLabel = (() => {
+    const p = products.find((x: any) => String(x.id) === String(form.productId))
+    return p ? `${p.name} (${p.code || '#' + p.id})` : ''
+  })()
+  useEffect(() => {
+    if (!showProductList) return
+    const onDown = (e: MouseEvent) => {
+      if (productPickerRef.current && !productPickerRef.current.contains(e.target as Node)) {
+        setShowProductList(false)
+        setProductSearch('')
+      }
+    }
+    document.addEventListener('mousedown', onDown)
+    return () => document.removeEventListener('mousedown', onDown)
+  }, [showProductList])
 
   const cloneProductId = productId ?? (form.productId ? Number(form.productId) : undefined)
   const { data: cloneVariantsData } = useQuery({
@@ -168,7 +185,7 @@ export default function VariantsPage() {
           variantType: computedVariantType,
           colorName: form.colorName.trim() || null,
           colorHex: form.colorName.trim() ? (form.colorHex || '#000000') : null,
-          size: form.size.trim() || null,
+          size: (form.sizes[0] || '').trim() || null,
           sizes: null,
           sizeStock: null,
           sku: form.sku || null,
@@ -189,43 +206,50 @@ export default function VariantsPage() {
         const firstError = Object.values(fieldErrors)[0]
         throw new Error(firstError || 'Please fix validation errors.')
       }
+      const sizes = form.sizes.map(sz => sz.trim()).filter(Boolean)
+      const sharedStock = parseInt(form.stockQty, 10) || 0
       const payload: Record<string, unknown> = {
         variantType: computedVariantType,
         colorName: form.colorName.trim() || null,
         colorHex: form.colorName.trim() ? (form.colorHex || '#000000') : null,
-        size: form.size.trim() || null,
-        sizes: null,
-        sizeStock: null,
+        size: sizes[0] || null,
+        sizes: sizes.length > 0 ? sizes : null,
+        sizeStock: buildSizeStock(sizes, sizeStockMap, sharedStock),
         sku: form.sku || null,
         price: form.price ? Number(cleanPrice(form.price)) : null,
         originalPrice: form.originalPrice ? Number(cleanPrice(form.originalPrice)) : null,
-        stockQty: parseInt(form.stockQty, 10) || 0,
+        stockQty: sharedStock,
         lowStockThreshold: parseInt(form.lowStockThreshold, 10) || 10,
         gstRate: form.gstRate !== '' ? Number(form.gstRate) : 5,
         imageUrl: form.imageUrl || null,
       }
-      // Create variant first to get variantId
+      // Create variant(s) first to get the variantIds (one per size)
       const result = await createVariant(pid, payload)
-      const newVariantId = (result as any)?.item?.id
+      const createdItems: any[] = Array.isArray((result as any)?.items) && (result as any).items.length > 0
+        ? (result as any).items
+        : ((result as any)?.item ? [(result as any).item] : [])
       const warnings: string[] = []
-      // Auto-upload pending images using the newly created variantId
-      if (newVariantId) {
+      // Auto-upload pending images to every created variant (same photos for every size)
+      for (const created of createdItems) {
+        const newVariantId = created?.id
+        if (!newVariantId) continue
+        const sizeTag = created?.size ? ` (${created.size})` : ''
         if (pendingMainFile) {
           try {
             await uploadVariantMainImage(pid, newVariantId, pendingMainFile)
           } catch (err: any) {
-            warnings.push('Failed to upload main image: ' + (err?.message || 'Unknown error'))
+            warnings.push('Failed to upload main image' + sizeTag + ': ' + (err?.message || 'Unknown error'))
           }
         }
         for (const file of pendingGalleryFiles) {
           try {
             await uploadVariantImage(pid, newVariantId, file, 'variant-gallery')
           } catch (err: any) {
-            warnings.push('Failed to upload gallery image "' + file.name + '": ' + (err?.message || 'Unknown error'))
+            warnings.push('Failed to upload gallery image "' + file.name + '"' + sizeTag + ': ' + (err?.message || 'Unknown error'))
           }
         }
       }
-      return { result, warnings }
+      return { result, warnings, createdCount: createdItems.length }
     },
     onSuccess: (data: any) => {
       setShowModal(false)
@@ -242,7 +266,11 @@ export default function VariantsPage() {
       invalidate()
       const warnings = data?.warnings || []
       setUploadWarnings(warnings)
-      setSuccessMsg(editingVariant ? 'Variant updated successfully.' : 'Variant created successfully.')
+      setSizeStockMap({})
+      const createdCount = Number(data?.createdCount || 1)
+      setSuccessMsg(editingVariant
+        ? 'Variant updated successfully.'
+        : (createdCount > 1 ? `${createdCount} variants created successfully (one per size).` : 'Variant created successfully.'))
       setFormErrors('')
       setImageError('')
       setTimeout(() => { setSuccessMsg(''); setUploadWarnings([]) }, 6000)
@@ -333,6 +361,7 @@ export default function VariantsPage() {
     setEditingVariant(null)
     setForm(emptyForm())
     setSizeInput('')
+    setSizeStockMap({})
     setFormErrors('')
     setFormFieldErrors({})
     // Clear any leftover pending files from a previous open
@@ -351,11 +380,12 @@ export default function VariantsPage() {
     setEditingVariant(v)
     const existingSize = v.size || (Array.isArray(v.sizes) && v.sizes.length === 1 ? v.sizes[0] : '') || ''
     setSizeInput('')
+    setSizeStockMap({})
     setForm({
       variantType: v.variantType || 'color',
       colorName: v.colorName || '',
       colorHex: v.colorHex || '#000000',
-      size: existingSize,
+      sizes: existingSize ? [existingSize] : [],
       sku: v.sku || '',
       price: v.price != null ? String(v.price) : '',
       originalPrice: v.originalPrice != null ? String(v.originalPrice) : '',
@@ -376,8 +406,18 @@ export default function VariantsPage() {
 
   const validateForm = (): Record<string, string> | null => {
     const errors: Record<string, string> = {}
-    if (!form.size.trim()) {
-      errors.size = 'Size is required.'
+    const cleanSizes = form.sizes.map(sz => sz.trim()).filter(Boolean)
+    if (cleanSizes.length === 0) {
+      errors.size = productAudience === 'kids' ? 'Select at least one age group.' : 'Select at least one size.'
+    } else if (!editingVariant && cleanSizes.length > 12) {
+      errors.size = 'Maximum 12 sizes at a time.'
+    }
+    for (const sz of cleanSizes) {
+      const raw = sizeStockMap[sz]
+      if (raw != null && raw.trim() !== '' && (isNaN(parseInt(raw, 10)) || parseInt(raw, 10) < 0)) {
+        errors.size = `Invalid stock for size ${sz}.`
+        break
+      }
     }
     if (!form.colorName.trim()) {
       errors.colorName = 'Color name is required.'
@@ -427,7 +467,7 @@ export default function VariantsPage() {
 
   return (
     <div className="space-y-6">
-      <section className="admin-card rounded-lg p-6">
+      <section>
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
           <div>
             {productId ? (
@@ -435,22 +475,22 @@ export default function VariantsPage() {
                 <button
                   type="button"
                   onClick={() => navigate('/products')}
-                  className="inline-flex items-center gap-1.5 rounded border border-[var(--line)] px-3 py-1.5 text-xs font-bold text-[var(--muted)] transition-colors hover:bg-[var(--burgundy-soft)]"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--muted)] transition-colors hover:bg-[var(--burgundy-soft)]"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
                   Products
                 </button>
-                <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-[var(--burgundy)]">
+                <p className="text-[12.5px] text-[var(--muted)]">
                   Product Variants
                 </p>
               </div>
             ) : (
-              <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-[var(--burgundy)]">
+              <p className="text-[12.5px] text-[var(--muted)]">
                 Product Variants
               </p>
             )}
-            <h1 className="mt-2 flex items-center gap-3 font-display text-3xl font-semibold text-[var(--gold)] md:text-4xl">
-              <Layers className="h-7 w-7 md:h-8 md:w-8" />
+            <h1 className="flex items-center gap-2.5 text-[22px] font-bold tracking-[-0.02em] text-[var(--text)]">
+              <Layers className="h-6 w-6 text-[var(--burgundy)]" />
               {productId && productName ? productName : 'Variants'}
             </h1>
             {productId && (
@@ -467,14 +507,14 @@ export default function VariantsPage() {
                 onChange={e => setSearchInput(e.target.value)}
                 onKeyDown={e => { if (e.key === 'Enter') { setSearch(searchInput.trim()); setCurrentPage(1) } }}
                 placeholder="Search by SKU, color, size, product..."
-                className="h-10 w-64 rounded-lg border border-[var(--line)] bg-[#F9FAFB] pl-9 pr-3 text-sm outline-none transition-colors placeholder:text-[var(--muted)]/60 focus:border-[var(--burgundy)] focus:ring-4 focus:ring-[var(--burgundy-soft)]"
+                className="h-10 w-64 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] pl-9 pr-3 text-sm outline-none transition-colors placeholder:text-[var(--muted)]/60 focus:border-[var(--burgundy)] focus:ring-4 focus:ring-[var(--burgundy-soft)]"
               />
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted)]" />
             </div>
             <button
               type="button"
               onClick={() => { setSearch(searchInput.trim()); setCurrentPage(1) }}
-              className="inline-flex items-center gap-2 rounded border border-[var(--line)] px-3 py-2.5 text-sm font-bold text-[var(--gold)] transition-colors hover:bg-[var(--burgundy-soft)]"
+              className="inline-flex items-center gap-2 rounded-full border border-[var(--line)] px-3 py-2.5 text-sm font-semibold text-[var(--text)] transition-colors hover:bg-[var(--burgundy-soft)]"
             >
               Search
             </button>
@@ -482,7 +522,7 @@ export default function VariantsPage() {
               <button
                 type="button"
                 onClick={() => { setSearch(''); setSearchInput(''); setCurrentPage(1) }}
-                className="inline-flex items-center gap-2 rounded border border-[var(--line)] px-3 py-2.5 text-sm font-bold text-[var(--muted)] transition-colors hover:bg-[var(--burgundy-soft)]"
+                className="inline-flex items-center gap-2 rounded-full border border-[var(--line)] px-3 py-2.5 text-sm font-semibold text-[var(--muted)] transition-colors hover:bg-[var(--burgundy-soft)]"
               >
                 Clear
               </button>
@@ -522,6 +562,7 @@ export default function VariantsPage() {
       )}
 
       <section className="admin-card overflow-hidden rounded-lg">
+        <PageSizeBar pageSize={pageSize} onPageSizeChange={setPageSize} onPageChange={setCurrentPage} />
         {isLoading ? (
           <div className="flex items-center justify-center py-20">
             <Loader2 className="h-8 w-8 animate-spin text-[var(--burgundy)]" />
@@ -559,7 +600,7 @@ export default function VariantsPage() {
                 {items.map((item: any, idx: number) => (
                   <tr key={item.id} className="transition-colors hover:bg-[var(--burgundy-soft)]/20">
                     <td className="w-10 border border-[var(--line)] px-2 py-3 text-center text-xs font-bold text-[var(--muted)]">
-                      {(currentPage - 1) * ITEMS_PER_PAGE + idx + 1}
+                      {(currentPage - 1) * pageSize + idx + 1}
                     </td>
                     <td className="border border-[var(--line)] px-4 py-3 text-xs font-medium text-[var(--muted)]">
                       {item.Product?.categoryName || '—'}
@@ -600,14 +641,14 @@ export default function VariantsPage() {
                         <button
                           type="button"
                           onClick={() => openEdit(item)}
-                          className="rounded border border-[var(--line)] p-1.5 text-[var(--gold)] transition-colors hover:bg-[var(--burgundy-soft)]"
+                          className="rounded-lg border border-[var(--line)] p-1.5 text-[var(--gold)] transition-colors hover:bg-[var(--burgundy-soft)]"
                         >
                           <Edit3 className="h-3.5 w-3.5" />
                         </button>
                         <button
                           type="button"
                           onClick={() => setDeleteTarget(item)}
-                          className="rounded border border-red-200 p-1.5 text-red-600 transition-colors hover:bg-red-50"
+                          className="rounded-lg border border-red-200 p-1.5 text-red-600 transition-colors hover:bg-red-50"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -688,8 +729,8 @@ export default function VariantsPage() {
                                 </td>
                                 <td className="border border-[var(--line)] px-4 py-2.5">
                                   <div className="flex gap-2">
-                                    <button type="button" onClick={() => openEdit(v)} className="rounded border border-[var(--line)] p-1.5 text-[var(--gold)] transition-colors hover:bg-[var(--burgundy-soft)]"><Edit3 className="h-3.5 w-3.5" /></button>
-                                    <button type="button" onClick={() => setDeleteTarget(v)} className="rounded border border-red-200 p-1.5 text-red-600 transition-colors hover:bg-red-50"><Trash2 className="h-3.5 w-3.5" /></button>
+                                    <button type="button" onClick={() => openEdit(v)} className="rounded-lg border border-[var(--line)] p-1.5 text-[var(--gold)] transition-colors hover:bg-[var(--burgundy-soft)]"><Edit3 className="h-3.5 w-3.5" /></button>
+                                    <button type="button" onClick={() => setDeleteTarget(v)} className="rounded-lg border border-red-200 p-1.5 text-red-600 transition-colors hover:bg-red-50"><Trash2 className="h-3.5 w-3.5" /></button>
                                   </div>
                                 </td>
                               </tr>
@@ -705,37 +746,15 @@ export default function VariantsPage() {
           </div>
         )}
 
-        {totalPages > 1 && (
-          <div className="flex items-center justify-between border-t border-gray-100 px-4 py-3">
-            <span className="text-sm text-gray-500">
-              Page {currentPage} of {totalPages} ({data?.total || 0} variants)
-            </span>
-            <div className="flex gap-1">
-              <button
-                type="button"
-                disabled={currentPage <= 1}
-                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                className="rounded p-1.5 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 disabled:opacity-30"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                disabled={currentPage >= totalPages}
-                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                className="rounded p-1.5 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 disabled:opacity-30"
-              >
-                <ChevronRight className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
+        {!isLoading && totalItems > 0 && (
+          <Pagination page={currentPage} pageSize={pageSize} total={totalItems} onPageChange={setCurrentPage} />
         )}
       </section>
 
       {/* Add/Edit Variant Modal */}
       {showModal && (
         <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 backdrop-blur-sm py-10">
-          <div className="mx-4 w-full max-w-2xl rounded-lg border border-[var(--line)] bg-[var(--panel)] p-6 shadow-2xl">
+          <div className="mx-4 w-full max-w-2xl rounded-[18px] border border-[var(--line)] bg-[var(--panel)] p-6 shadow-2xl">
             <div className="mb-6 flex items-center justify-between">
               <h2 className="text-lg font-bold text-[var(--burgundy)]">
                 {editingVariant ? 'Edit Variant' : 'Add New Variant'}
@@ -758,39 +777,91 @@ export default function VariantsPage() {
             <div className="grid gap-4 md:grid-cols-2">
               {!productId && (
                 <div className="space-y-1">
-                  <label className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">Product *</label>
-                  <select
-                    value={form.productId || ''}
-                    onChange={e => {
-                      setForm(f => ({ ...f, productId: e.target.value }))
-                    }}
-                    className={`admin-input w-full rounded ${formFieldErrors.productId ? 'border-red-500' : ''}`}
-                  >
-                    <option value="">Select a product</option>
-                    {products.map((p: any) => (
-                      <option key={p.id} value={p.id}>{p.name} ({p.code || `#${p.id}`})</option>
-                    ))}
-                  </select>
+                  <label className="text-[12.5px] font-semibold text-[var(--muted)]">Product *</label>
+                  <div ref={productPickerRef} className="relative">
+                    <div className="relative">
+                      <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted)]" />
+                      <input
+                        type="text"
+                        role="combobox"
+                        aria-expanded={showProductList}
+                        value={showProductList ? productSearch : (selectedProductLabel || productSearch)}
+                        onFocus={() => { setShowProductList(true); setProductSearch('') }}
+                        onChange={e => { setProductSearch(e.target.value); setShowProductList(true) }}
+                        onKeyDown={e => {
+                          if (e.key === 'Escape') { setShowProductList(false); setProductSearch('') }
+                          if (e.key === 'Enter') {
+                            e.preventDefault()
+                            const first = filteredProducts[0]
+                            if (first) { setForm(f => ({ ...f, productId: String(first.id) })); setShowProductList(false); setProductSearch('') }
+                          }
+                        }}
+                        placeholder="Search product by name, code or ID…"
+                        style={{ paddingLeft: '2.25rem', paddingRight: '2rem' }}
+                        className={`admin-input w-full rounded ${formFieldErrors.productId ? 'border-red-500' : ''}`}
+                      />
+                      {form.productId && !showProductList ? (
+                        <button
+                          type="button"
+                          aria-label="Clear product"
+                          onClick={() => { setForm(f => ({ ...f, productId: '' })); setProductSearch(''); setShowProductList(false) }}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-[var(--muted)] hover:text-[var(--burgundy)]"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      ) : (
+                        <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted)]" />
+                      )}
+                    </div>
+                    {showProductList && (
+                      <div className="absolute z-30 mt-1 max-h-60 w-full overflow-y-auto rounded border border-[var(--line)] bg-white shadow-lg">
+                        {filteredProducts.length === 0 ? (
+                          <div className="px-3 py-2 text-sm text-[var(--muted)]">No products match "{productSearch}"</div>
+                        ) : (
+                          <>
+                            {filteredProducts.slice(0, 100).map((p: any) => {
+                              const active = String(p.id) === String(form.productId)
+                              return (
+                                <button
+                                  type="button"
+                                  key={p.id}
+                                  onMouseDown={e => e.preventDefault()}
+                                  onClick={() => { setForm(f => ({ ...f, productId: String(p.id) })); setShowProductList(false); setProductSearch('') }}
+                                  className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm transition-colors hover:bg-[var(--burgundy-soft)] ${active ? 'bg-[var(--burgundy-soft)] font-bold text-[var(--burgundy)]' : 'text-[var(--text)]'}`}
+                                >
+                                  <span className="truncate">{p.name}</span>
+                                  <span className="shrink-0 font-mono text-[11px] text-[var(--muted)]">{p.code || `#${p.id}`}</span>
+                                </button>
+                              )
+                            })}
+                            {filteredProducts.length > 100 && (
+                              <div className="px-3 py-1.5 text-[11px] text-[var(--muted)]">Showing first 100 — type more to narrow down.</div>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
                   {formFieldErrors.productId && <p className="text-xs font-semibold text-red-600">{formFieldErrors.productId}</p>}
                 </div>
               )}
 
               <div className="space-y-1">
-                <label className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">Product Audience</label>
+                <label className="text-[12.5px] font-semibold text-[var(--muted)]">Product Audience</label>
                 <div className="rounded border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-sm font-bold capitalize text-[var(--burgundy)]">
                   {productAudience}
                 </div>
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">Computed Variant Type</label>
+                <label className="text-[12.5px] font-semibold text-[var(--muted)]">Computed Variant Type</label>
                 <div className="rounded border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-sm font-bold text-[var(--text)]">
                   {variantTypeLabels[computedVariantType]}
                 </div>
               </div>
 
     <div className="space-y-1">
-      <label className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">Color Name <span className="text-red-500">*</span></label>
+      <label className="text-[12.5px] font-semibold text-[var(--muted)]">Color Name <span className="text-red-500">*</span></label>
       <div className="flex gap-2">
         <input
           type="text"
@@ -822,7 +893,7 @@ export default function VariantsPage() {
                   ...f,
                   colorName: v.colorName || '',
                   colorHex: v.colorHex || '#000000',
-                  size: v.size || f.size,
+                  sizes: v.size ? [v.size] : f.sizes,
                   sku: v.sku || f.sku,
                   price: v.price != null ? String(v.price) : f.price,
                   originalPrice: v.originalPrice != null ? String(v.originalPrice) : f.originalPrice,
@@ -847,7 +918,7 @@ export default function VariantsPage() {
     </div>
 
     <div className="space-y-1">
-      <label className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">Color Hex <span className="text-red-500">*</span></label>
+      <label className="text-[12.5px] font-semibold text-[var(--muted)]">Color Hex <span className="text-red-500">*</span></label>
       <div className="flex items-center gap-2">
         <input
           type="color"
@@ -867,59 +938,116 @@ export default function VariantsPage() {
     </div>
 
     <div className="space-y-2 md:col-span-2">
-      <label className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">Size <span className="text-red-500">*</span></label>
+      <label className="text-[12.5px] font-semibold text-[var(--muted)]">
+        {sizeLabels.title} <span className="text-red-500">*</span>
+        {!editingVariant && (
+          <span className="ml-2 text-[11px] font-normal normal-case tracking-normal text-[var(--muted)]">{form.sizes.length} selected</span>
+        )}
+      </label>
+      {!editingVariant && <p className="text-[11px] text-[var(--muted)]">{sizeLabels.hint}</p>}
       <div className="flex flex-wrap gap-2">
         {sizePresets.map(size => {
-          const active = form.size === size
+          const active = form.sizes.some(sz => sz.toLowerCase() === size.toLowerCase())
           return (
             <button
               key={size}
               type="button"
-              onClick={() => { setForm(f => ({ ...f, size: active ? '' : size })); setSizeInput('') }}
-              className={`rounded border px-3 py-1.5 text-xs font-bold transition-colors ${
+              aria-pressed={active}
+              onClick={() => {
+                setForm(f => ({
+                  ...f,
+                  sizes: editingVariant ? (active ? [] : [size]) : toggleSize(f.sizes, size),
+                }))
+                setSizeInput('')
+              }}
+              className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
                 active
                   ? 'border-[var(--burgundy)] bg-[var(--burgundy)] text-white'
                   : 'border-[var(--line)] bg-white text-[var(--text)] hover:border-[var(--burgundy)]'
               }`}
             >
-              {size}
+              {active && !editingVariant ? '✓ ' : ''}{size}
             </button>
           )
         })}
+        {!editingVariant && sizePresets.length > 1 && (
+          <button
+            type="button"
+            onClick={() => {
+              const allSelected = sizePresets.every(sz => form.sizes.some(v => v.toLowerCase() === sz.toLowerCase()))
+              setForm(f => ({ ...f, sizes: allSelected ? [] : [...sizePresets] }))
+            }}
+            className="rounded border border-dashed border-[var(--burgundy)] px-3 py-1.5 text-xs font-bold text-[var(--burgundy)] hover:bg-[var(--burgundy-soft)]"
+          >
+            {sizePresets.every(sz => form.sizes.some(v => v.toLowerCase() === sz.toLowerCase())) ? 'Clear all' : 'Select all'}
+          </button>
+        )}
       </div>
-      {form.size && (
+      {form.sizes.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
-          <span className="inline-flex items-center gap-1 rounded bg-[var(--burgundy-soft)] px-2 py-1 text-xs font-semibold text-[var(--burgundy)]">
-            {form.size}
-            <button
-              type="button"
-              onClick={() => { setForm(f => ({ ...f, size: '' })); setSizeInput('') }}
-              className="text-[var(--burgundy)]/60 hover:text-[var(--burgundy)] leading-none"
-            >
-              ×
-            </button>
-          </span>
+          {form.sizes.map(size => (
+            <span key={size} className="inline-flex items-center gap-1 rounded bg-[var(--burgundy-soft)] px-2 py-1 text-xs font-semibold text-[var(--burgundy)]">
+              {size}
+              <button
+                type="button"
+                aria-label={`Remove ${size}`}
+                onClick={() => { setForm(f => ({ ...f, sizes: f.sizes.filter(sz => sz !== size) })); setSizeInput('') }}
+                className="text-[var(--burgundy)]/60 hover:text-[var(--burgundy)] leading-none"
+              >
+                ×
+              </button>
+            </span>
+          ))}
         </div>
       )}
       <input
         type="text"
         value={sizeInput}
         onChange={e => setSizeInput(e.target.value)}
+        maxLength={40}
         onKeyDown={e => {
           if (e.key === 'Enter') {
             e.preventDefault()
             const trimmed = sizeInput.trim()
-            if (trimmed) { setForm(f => ({ ...f, size: trimmed })); setSizeInput('') }
+            if (trimmed) {
+              setForm(f => ({ ...f, sizes: editingVariant ? [trimmed] : addSize(f.sizes, trimmed) }))
+              setSizeInput('')
+            }
           }
         }}
         className={`admin-input w-full rounded ${formFieldErrors.size ? 'border-red-500' : ''}`}
-        placeholder="Type and press Enter or click a preset above"
+        placeholder={editingVariant ? 'Type a custom size and press Enter' : 'Custom size — type and press Enter (e.g. 13-14Y, 5XL)'}
       />
       {formFieldErrors.size && <p className="text-xs font-semibold text-red-600">{formFieldErrors.size}</p>}
+
+      {!editingVariant && form.sizes.length > 1 && (
+        <div className="rounded border border-[var(--line)] bg-[var(--panel-strong)] p-3">
+          <p className="text-[12.5px] font-semibold text-[var(--muted)]">Stock per size</p>
+          <p className="text-[11px] text-[var(--muted)] mb-2">Leave blank to use the shared Stock Qty ({parseInt(form.stockQty, 10) || 0}) for that size.</p>
+          <div className="grid gap-2 grid-cols-2 sm:grid-cols-3 md:grid-cols-4">
+            {form.sizes.map(size => (
+              <label key={size} className="flex items-center gap-2 rounded border border-[var(--line)] bg-white px-2 py-1.5">
+                <span className="min-w-[44px] text-xs font-bold text-[var(--text)]">{size}</span>
+                <input
+                  type="number"
+                  min={0}
+                  value={sizeStockMap[size] ?? ''}
+                  onChange={e => setSizeStockMap(prev => ({ ...prev, [size]: e.target.value }))}
+                  placeholder={String(parseInt(form.stockQty, 10) || 0)}
+                  className="admin-input w-full rounded px-2 py-1 text-sm"
+                />
+              </label>
+            ))}
+          </div>
+          <p className="mt-2 text-[11px] font-semibold text-[var(--burgundy)]">
+            {form.sizes.length} variants will be created ({form.colorName.trim() || 'No color'} × {form.sizes.join(', ')}) sharing the same price and images.
+          </p>
+        </div>
+      )}
     </div>
 
     <div className="space-y-1">
-      <label className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">SKU <span className="text-xs font-normal text-[var(--muted)]">(Optional)</span></label>
+      <label className="text-[12.5px] font-semibold text-[var(--muted)]">SKU <span className="text-xs font-normal text-[var(--muted)]">(Optional)</span></label>
       <input
         type="text"
         value={form.sku}
@@ -931,7 +1059,7 @@ export default function VariantsPage() {
     </div>
 
     <div className="space-y-1">
-      <label className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">Price (₹) <span className="text-red-500">*</span></label>
+      <label className="text-[12.5px] font-semibold text-[var(--muted)]">Price (₹) <span className="text-red-500">*</span></label>
       <input
         type="text"
         inputMode="decimal"
@@ -944,7 +1072,7 @@ export default function VariantsPage() {
     </div>
 
     <div className="space-y-1">
-      <label className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">Original Price (₹) <span className="text-red-500">*</span></label>
+      <label className="text-[12.5px] font-semibold text-[var(--muted)]">Original Price (₹) <span className="text-red-500">*</span></label>
       <input
         type="text"
         inputMode="decimal"
@@ -962,7 +1090,7 @@ export default function VariantsPage() {
     </div>
 
     <div className="space-y-1">
-      <label className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">Stock Qty <span className="text-red-500">*</span></label>
+      <label className="text-[12.5px] font-semibold text-[var(--muted)]">Stock Qty <span className="text-red-500">*</span></label>
       <input
         type="number"
         min={0}
@@ -974,7 +1102,7 @@ export default function VariantsPage() {
     </div>
 
     <div className="space-y-1">
-      <label className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">Low Stock Threshold <span className="text-red-500">*</span></label>
+      <label className="text-[12.5px] font-semibold text-[var(--muted)]">Low Stock Threshold <span className="text-red-500">*</span></label>
       <input
         type="number"
         min={0}
@@ -986,7 +1114,7 @@ export default function VariantsPage() {
     </div>
 
     <div className="space-y-1">
-      <label className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">GST Rate (%) <span className="text-red-500">*</span></label>
+      <label className="text-[12.5px] font-semibold text-[var(--muted)]">GST Rate (%) <span className="text-red-500">*</span></label>
       <select
         value={form.gstRate}
         onChange={e => setForm(f => ({ ...f, gstRate: e.target.value }))}
@@ -1004,7 +1132,7 @@ export default function VariantsPage() {
 
             {/* Image Upload Section — shown always */}
             <div className="mt-6 border-t border-[var(--line)] pt-6">
-              <h4 className="mb-1 text-sm font-bold uppercase tracking-widest text-[var(--gold)]">
+              <h4 className="mb-1 text-[15px] font-bold text-[var(--text)]">
                 Variant Images
               </h4>
               {!editingVariant && (
@@ -1105,7 +1233,7 @@ export default function VariantsPage() {
                   {/* Gallery Images — local previews */}
                   <div className="md:col-span-2 space-y-3">
                     <div className="flex items-center justify-between">
-                      <label className="block text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
+                      <label className="block text-[12.5px] font-semibold text-[var(--text)]">
                         Gallery Images <span className="font-normal text-gray-400">(optional)</span>
                       </label>
                       <button
@@ -1164,7 +1292,7 @@ export default function VariantsPage() {
                 <div className="grid gap-6 md:grid-cols-3">
                   {/* Main Image */}
                   <div className="space-y-3 rounded border border-[var(--line)] p-4">
-                    <label className="block text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
+                    <label className="block text-[12.5px] font-semibold text-[var(--text)]">
                       Main Variant Image
                     </label>
                     {variantImageUrl ? (
@@ -1222,7 +1350,7 @@ export default function VariantsPage() {
                   {/* Gallery Images */}
                   <div className="md:col-span-2 space-y-3">
                     <div className="flex items-center justify-between">
-                      <label className="block text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
+                      <label className="block text-[12.5px] font-semibold text-[var(--text)]">
                         Gallery Images
                       </label>
                       <button
@@ -1254,7 +1382,7 @@ export default function VariantsPage() {
                         <button
                           type="button"
                           onClick={() => handleDeleteGalleryImage(deleteImageConfirm)}
-                          className="rounded bg-red-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-red-700"
+                          className="rounded-full bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700"
                         >
                           Yes, Delete
                         </button>
@@ -1299,7 +1427,7 @@ export default function VariantsPage() {
               <button
                 type="button"
                 onClick={() => { setShowModal(false); setEditingVariant(null); setSizeInput(''); setVariantImageUrl(''); setVariantImages([]); setImageError(''); setFormFieldErrors({}) }}
-                className="rounded border border-[var(--line)] px-4 py-2 text-sm font-bold text-[var(--burgundy)] transition-colors hover:bg-[var(--gold-soft)]"
+                className="rounded-full border border-[var(--line)] px-4 py-2 text-sm font-semibold text-[var(--burgundy)] transition-colors hover:bg-[var(--gold-soft)]"
               >
                 {editingVariant ? 'Close' : 'Cancel'}
               </button>
@@ -1314,7 +1442,7 @@ export default function VariantsPage() {
                 ) : (
                   <Check className="h-4 w-4" />
                 )}
-                {editingVariant ? 'Update Variant' : 'Create Variant'}
+                {editingVariant ? 'Update Variant' : (form.sizes.length > 1 ? `Create ${form.sizes.length} Variants` : 'Create Variant')}
               </button>
             </div>
           </div>
@@ -1324,7 +1452,7 @@ export default function VariantsPage() {
       {/* Import Modal */}
       {showImportModal && (
         <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 backdrop-blur-sm py-10">
-          <div className="mx-4 w-full max-w-lg rounded-lg border border-[var(--line)] bg-[var(--panel)] p-6 shadow-2xl">
+          <div className="mx-4 w-full max-w-lg rounded-[18px] border border-[var(--line)] bg-[var(--panel)] p-6 shadow-2xl">
             <div className="mb-6 flex items-center justify-between">
               <h2 className="text-lg font-bold text-[var(--burgundy)]">Import Variants</h2>
               <button
@@ -1355,7 +1483,7 @@ export default function VariantsPage() {
                 <button
                   type="button"
                   onClick={() => { setShowImportModal(false); setImportResult(null); setImportFile(null) }}
-                  className="rounded border border-[var(--line)] px-4 py-2 text-sm font-bold text-[var(--burgundy)] transition-colors hover:bg-[var(--gold-soft)]"
+                  className="rounded-full border border-[var(--line)] px-4 py-2 text-sm font-semibold text-[var(--burgundy)] transition-colors hover:bg-[var(--gold-soft)]"
                 >
                   Close
                 </button>
@@ -1375,7 +1503,7 @@ export default function VariantsPage() {
                     Download Sample Excel
                   </a>
                 </div>
-                <label className="flex cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-[var(--line)] bg-[#F9FAFB] px-4 py-10 text-center transition-all hover:border-[var(--burgundy)] hover:bg-[var(--burgundy-soft)]">
+                <label className="flex cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-[var(--line)] bg-[var(--panel-strong)] px-4 py-10 text-center transition-all hover:border-[var(--burgundy)] hover:bg-[var(--burgundy-soft)]">
                   <FileUp className="h-8 w-8 text-[var(--muted)]" />
                   {importFile ? (
                     <div>
@@ -1399,7 +1527,7 @@ export default function VariantsPage() {
                   <button
                     type="button"
                     onClick={() => { setShowImportModal(false); setImportResult(null); setImportFile(null) }}
-                    className="rounded border border-[var(--line)] px-4 py-2 text-sm font-bold text-[var(--burgundy)] transition-colors hover:bg-[var(--gold-soft)]"
+                    className="rounded-full border border-[var(--line)] px-4 py-2 text-sm font-semibold text-[var(--burgundy)] transition-colors hover:bg-[var(--gold-soft)]"
                   >
                     Cancel
                   </button>
@@ -1407,7 +1535,7 @@ export default function VariantsPage() {
                     type="button"
                     onClick={() => { if (importFile) importMutation.mutate(importFile) }}
                     disabled={!importFile || importMutation.isPending}
-                    className="inline-flex items-center gap-2 rounded bg-[var(--burgundy)] px-4 py-2 text-sm font-bold text-white transition-colors hover:opacity-90 disabled:opacity-50"
+                    className="inline-flex items-center gap-2 rounded-full bg-[var(--burgundy)] px-4 py-2 text-sm font-semibold text-white transition-colors hover:opacity-90 disabled:opacity-50"
                   >
                     {importMutation.isPending ? (
                       <Loader2 className="h-4 w-4 animate-spin" />

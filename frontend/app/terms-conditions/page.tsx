@@ -3,6 +3,8 @@ import Footer from '@/components/layout/Footer'
 
 export const metadata = {
   title: 'Terms & Conditions | A1 TEX',
+  description: 'The terms and conditions for buying sarees and other products from A1 TEX online.',
+  alternates: { canonical: '/terms-conditions' },
 }
 
 export default function TermsConditionsPage() {

@@ -6,16 +6,38 @@ import PDFDocument from 'pdfkit'
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 
-const BUNDLED_FONT_REGULAR = path.join(__dirname, '..', '..', 'assets', 'fonts', 'NotoSans-Regular.ttf')
-const BUNDLED_FONT_BOLD = path.join(__dirname, '..', '..', 'assets', 'fonts', 'NotoSans-Bold.ttf')
+// Bundled in the repo (assets/fonts) so ₹ (U+20B9) renders correctly
+// regardless of what fonts happen to be installed on the OS.
+//
+// The compiled server is a single esbuild bundle at dist/server.js, so at
+// runtime __dirname is dist/ and assets/ sits ONE level up. When running from
+// source (src/services/) it sits TWO levels up. Try every known location so
+// the Unicode font is found in both cases — falling back to Helvetica is what
+// turns ₹ into a superscript "1" on the printed invoice.
+const FONT_DIR_CANDIDATES = [
+  path.join(__dirname, '..', 'assets', 'fonts'),
+  path.join(__dirname, '..', '..', 'assets', 'fonts'),
+  path.join(process.cwd(), 'assets', 'fonts'),
+  path.join(process.cwd(), 'backend', 'node', 'assets', 'fonts'),
+]
+
+function resolveBundledFonts(): { regular: string; bold: string } | null {
+  for (const dir of FONT_DIR_CANDIDATES) {
+    const regular = path.join(dir, 'NotoSans-Regular.ttf')
+    const bold = path.join(dir, 'NotoSans-Bold.ttf')
+    if (fs.existsSync(regular) && fs.existsSync(bold)) return { regular, bold }
+  }
+  return null
+}
 
 function registerFont(doc: PDFKit.PDFDocument) {
-  if (fs.existsSync(BUNDLED_FONT_REGULAR) && fs.existsSync(BUNDLED_FONT_BOLD)) {
-    doc.registerFont('Unicode-Regular', BUNDLED_FONT_REGULAR)
-    doc.registerFont('Unicode-Bold', BUNDLED_FONT_BOLD)
+  const fonts = resolveBundledFonts()
+  if (fonts) {
+    doc.registerFont('Unicode-Regular', fonts.regular)
+    doc.registerFont('Unicode-Bold', fonts.bold)
     return { regular: 'Unicode-Regular', bold: 'Unicode-Bold' }
   }
-  console.error('[Addresses PDF] Bundled Unicode font not found')
+  console.error('[Addresses PDF] Bundled Unicode font not found in any of', FONT_DIR_CANDIDATES)
   return { regular: 'Helvetica', bold: 'Helvetica-Bold' }
 }
 

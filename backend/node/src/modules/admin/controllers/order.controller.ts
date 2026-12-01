@@ -12,6 +12,7 @@ import {
   Coupon,
   CouponUsage,
 } from '../../../models/index.js'
+import { isPrebookingProduct } from '../../../services/prebooking.service.js'
 import { sendBackInStockEmail, sendAbandonedCartEmail, sendShippingEmail, sendDeliveryEmail, sendCancellationEmail, sendOrderConfirmationEmail, sendPackingEmail, sendOutForDeliveryEmail, sendRtoEmail, sendReturnedEmail, sendAdminOrderNotification } from '../../../services/email.service.js'
 import { generateOrderPdf } from '../../../services/order-pdf.service.js'
 import { generateStageInvoicesPdf } from '../../../services/order-invoice-pdf.service.js'
@@ -22,7 +23,7 @@ import { syncOrderWithRazorpay, syncAllPendingOrders } from '../../../services/r
 import { AppError } from '../../../utils/http.js'
 import { getAdminPermissions } from '../../../middleware/permissions.js'
 import { adminId, paginationSchema, idParam } from './utils.js'
-import { env } from '../../../config/env.js'
+import { cancelShipmentForCancelledOrder } from './shiprocket.controller.js'
 
 export const statusMap: Record<string, { status?: string }> = {
   'all': {},
@@ -53,7 +54,7 @@ export const validTransitions: Record<string, string[]> = {
 }
 
 // Hands a coupon back when an order stops being a sale.
-async function releaseCouponForOrder(orderId: number): Promise<void> {
+export async function releaseCouponForOrder(orderId: number): Promise<void> {
   const usage = await CouponUsage.findOne({ where: { orderId } })
   if (!usage) return
 
@@ -283,10 +284,25 @@ export const transitionOrder = async (req: Request, res: Response) => {
     updates.trackingNumber = body.trackingNumber
   }
 
-  const existingMeta = (order.get({ plain: true }) as any).metadata || {}
+  const existingPlain = order.get({ plain: true }) as any
+  const existingMeta = existingPlain.metadata || {}
   const nextMeta: Record<string, unknown> = { ...existingMeta }
 
-  if (body.courierName || body.trackingUrl || body.isManualShipping || body.trackingNumber) {
+  // An order with an open Shiprocket shipment ships through Shiprocket. The panel resends the
+  // courier and tracking it already shows with every status change, so only a real change is refused.
+  const hasShiprocketShipment = Boolean(existingMeta.shiprocketShipmentId)
+  if (hasShiprocketShipment) {
+    const same = (a: unknown, b: unknown) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase()
+    const bookedAwb = existingMeta.shiprocketAwbCode || ''
+    const currentCourier = existingMeta.courierName || existingPlain.deliveryAgentName || ''
+    const changesTracking = Boolean(body.trackingNumber) && !same(body.trackingNumber, bookedAwb || existingPlain.trackingNumber)
+    const changesCourier = Boolean(body.courierName) && !same(body.courierName, currentCourier)
+    if (changesTracking || changesCourier) {
+      throw new AppError(409, bookedAwb
+        ? `This order is booked through Shiprocket (AWB ${bookedAwb}). Cancel that shipment before entering courier details by hand.`
+        : 'This order has a Shiprocket shipment. Finish the booking or cancel it in the Shiprocket tab before entering courier details by hand.')
+    }
+  } else if (body.courierName || body.trackingUrl || body.isManualShipping || body.trackingNumber) {
     nextMeta.courierName = body.courierName || existingMeta.courierName
     nextMeta.trackingUrl = body.trackingUrl || existingMeta.trackingUrl
     nextMeta.manualShipping = true
@@ -324,19 +340,21 @@ export const transitionOrder = async (req: Request, res: Response) => {
         const v = await ProductVariant.findOne({ where: { id: itemPlain.variantId } })
         if (v) {
           const currentStock = (v as any).stockQty ?? 0
-          if (currentStock < itemPlain.quantity) {
+          const prebook = await isPrebookingProduct((v as any).productId)
+          if (!prebook && currentStock < itemPlain.quantity) {
             throw new AppError(400, `Insufficient stock for "${itemPlain.name}". Only ${currentStock} left.`)
           }
-          await v.update({ stockQty: currentStock - itemPlain.quantity })
+          await v.update({ stockQty: prebook ? Math.max(0, currentStock - itemPlain.quantity) : currentStock - itemPlain.quantity })
         }
       } else if (itemPlain.productId) {
         const p = await Product.findOne({ where: { id: itemPlain.productId } })
         if (p) {
           const currentStock = (p as any).stockQty ?? 0
-          if (currentStock < itemPlain.quantity) {
+          const prebook = Boolean((p as any).isPrebooking)
+          if (!prebook && currentStock < itemPlain.quantity) {
             throw new AppError(400, `Insufficient stock for "${itemPlain.name}". Only ${currentStock} left.`)
           }
-          await p.update({ stockQty: currentStock - itemPlain.quantity })
+          await p.update({ stockQty: prebook ? Math.max(0, currentStock - itemPlain.quantity) : currentStock - itemPlain.quantity })
         }
       }
     }
@@ -366,7 +384,7 @@ export const transitionOrder = async (req: Request, res: Response) => {
       adminConfirmedAt: new Date().toISOString(),
     }
 
-    sendAdminOrderNotification(env.ADMIN_EMAIL, o).catch((err: any) => {
+    sendAdminOrderNotification(undefined, o).catch((err: any) => {
       console.error(`[Order ${o.orderNumber}] Admin notification failed:`, err.message)
     })
   }
@@ -430,6 +448,14 @@ export const transitionOrder = async (req: Request, res: Response) => {
   }
 
   await order.update(updates)
+
+  // A cancelled order must not leave a live Shiprocket booking behind. Done in the background:
+  // the cancellation itself has succeeded, and a refusal is recorded on the order for the admin.
+  if (body.nextStatus === 'cancelled' && currentStatus !== 'cancelled' && existingMeta.shiprocketOrderId) {
+    cancelShipmentForCancelledOrder(Number(id)).catch((err: any) => {
+      console.error(`[Order ${id}] Shiprocket shipment cancel failed:`, err?.message)
+    })
+  }
 
   await OrderStatusHistory.create({
     orderId: id,

@@ -61,3 +61,6 @@ Thumbs.db
 *.sln
 *.sw?
 .idea/
+
+# Resized copies of uploaded images, made on demand by the API (see resized-upload.ts)
+backend/node/uploads/.resized/

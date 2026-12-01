@@ -659,7 +659,7 @@ export const defaultProducts: SeedProduct[] = [
     categorySlug: 'kanchi-soft-silk',
     imageUrl: '/new_arrival_1.png',
     gstRate: 5.00,
-    hsnCode: '5804',
+    hsnCode: '5407',
   },
   {
     code: 'SAS-MS-0108',
@@ -673,7 +673,7 @@ export const defaultProducts: SeedProduct[] = [
     categorySlug: 'mysore-silk-saree',
     imageUrl: '/new_arrival_2.png',
     gstRate: 5.00,
-    hsnCode: '5804',
+    hsnCode: '5407',
   },
   {
     code: 'SAS-TS-0056',
@@ -687,7 +687,7 @@ export const defaultProducts: SeedProduct[] = [
     categorySlug: 'tussar-silk-saree',
     imageUrl: '/new_arrival_3.png',
     gstRate: 5.00,
-    hsnCode: '5804',
+    hsnCode: '5407',
   },
   {
     code: 'SAS-OC-0012',
@@ -701,7 +701,7 @@ export const defaultProducts: SeedProduct[] = [
     categorySlug: 'browse-all-cotton',
     imageUrl: '/new_arrival_4.png',
     gstRate: 5.00,
-    hsnCode: '5804',
+    hsnCode: '5407',
   },
   {
     code: 'SAS-BS-001',
@@ -715,7 +715,7 @@ export const defaultProducts: SeedProduct[] = [
     categorySlug: 'shop-by-bridal-sarees',
     imageUrl: '/new_arrival_1.png',
     gstRate: 5.00,
-    hsnCode: '5804',
+    hsnCode: '5407',
     gender: 'women',
   },
   {
@@ -730,7 +730,7 @@ export const defaultProducts: SeedProduct[] = [
     categorySlug: 'shop-by-party-wear',
     imageUrl: '/new_arrival_2.png',
     gstRate: 5.00,
-    hsnCode: '5804',
+    hsnCode: '5407',
     gender: 'women',
   },
   {
@@ -745,7 +745,7 @@ export const defaultProducts: SeedProduct[] = [
     categorySlug: 'shop-by-daily-wear',
     imageUrl: '/new_arrival_3.png',
     gstRate: 5.00,
-    hsnCode: '5804',
+    hsnCode: '5407',
     gender: 'women',
   },
   {
@@ -760,7 +760,7 @@ export const defaultProducts: SeedProduct[] = [
     categorySlug: 'collections-for-kids',
     imageUrl: '/new_arrival_4.png',
     gstRate: 5.00,
-    hsnCode: '5804',
+    hsnCode: '5407',
     gender: 'girls',
     ageGroup: 'kids',
   },
@@ -776,7 +776,7 @@ export const defaultProducts: SeedProduct[] = [
     categorySlug: 'linen-kalamkari',
     imageUrl: '/new_arrival_1.png',
     gstRate: 5.00,
-    hsnCode: '5208',
+    hsnCode: '5407',
     stockQty: 25,
     gender: 'women',
     ageGroup: 'adult',
@@ -793,7 +793,7 @@ export const defaultProducts: SeedProduct[] = [
     categorySlug: 'banarasi-tissue-silk-sarees',
     imageUrl: '/new_arrival_2.png',
     gstRate: 5.00,
-    hsnCode: '5007',
+    hsnCode: '5407',
     stockQty: 30,
     gender: 'women',
     ageGroup: 'adult',
@@ -810,7 +810,7 @@ export const defaultProducts: SeedProduct[] = [
     categorySlug: 'browse-all-linen',
     imageUrl: '/new_arrival_3.png',
     gstRate: 5.00,
-    hsnCode: '5804',
+    hsnCode: '5407',
     gender: 'women',
   },
   {
@@ -825,7 +825,7 @@ export const defaultProducts: SeedProduct[] = [
     categorySlug: 'kanchi-soft-silk',
     imageUrl: '/new_arrival_4.png',
     gstRate: 5.00,
-    hsnCode: '5804',
+    hsnCode: '5407',
     gender: 'women',
   },
 ]

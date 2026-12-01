@@ -24,6 +24,10 @@ const policyLinks = [
 ]
 
 const infoLinks = [
+  { label: 'Pre-Booking', href: '/pre-booking' },
+  { label: 'Women', href: '/women' },
+  { label: 'Men', href: '/men' },
+  { label: 'Kids', href: '/kids' },
   { label: 'Our Story', href: '/about' },
   { label: 'Contact Us', href: '/contact' },
 ]

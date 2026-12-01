@@ -7,6 +7,7 @@ import { runMigrations } from './database/migrate.js'
 import { Admin } from './models/index.js'
 import { expireOldCoupons } from './services/coupon-expiry.service.js'
 import { syncAllPendingOrders } from './services/razorpay-sync.service.js'
+import { verifyEmailTransport } from './services/email.service.js'
 
 async function start() {
   await assertDatabaseConnection()
@@ -34,8 +35,12 @@ async function start() {
     }
   }
 
-  app.listen(env.PORT, '0.0.0.0', () => {
-    console.log(`A1 TEX API running on http://0.0.0.0:${env.PORT}/api`)
+  void verifyEmailTransport()
+
+  // No host: Node then listens on IPv6 and IPv4 together. Binding to 0.0.0.0 alone makes every
+  // new connection to "localhost" (which tries IPv6 first) wait ~0.2 s before falling back.
+  app.listen(env.PORT, () => {
+    console.log(`A1 TEX API running on http://localhost:${env.PORT}/api`)
   })
 
   // ── Coupon auto-expiry ──────────────────────────────────────────────

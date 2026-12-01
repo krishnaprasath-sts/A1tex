@@ -25,6 +25,10 @@ export type StorefrontProduct = {
   gstRate?: number | null
   isNew?: boolean
   isBestSeller?: boolean
+  isPrebooking?: boolean
+  /** Dispatch lead time in days from the order date (set by admin). */
+  prebookingDispatchDays?: number | null
+  prebookingNote?: string | null
   featured?: boolean
   color?: string
   category: string

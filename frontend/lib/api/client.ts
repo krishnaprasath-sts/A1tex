@@ -74,7 +74,7 @@ export async function apiFetch<T>(path: string, options: ApiOptions = {}): Promi
       headers: options.body instanceof FormData
         ? { ...getServerHeaders(), ...(options.headers as Record<string, string> || {}) }
         : {
-            'Content-Type': 'application/json',
+            ...(options.body ? { 'Content-Type': 'application/json' } : {}),
             ...getServerHeaders(),
             ...(options.headers || {}),
           },
@@ -103,4 +103,45 @@ export function resolveImageUrl(url: string | null | undefined): string | undefi
   }
   // All other relative paths are Next.js public folder assets — return as-is
   return url
+}
+
+const PHOTO_FILE = /^[^?#]+\.(jpe?g|png|webp)$/i
+
+/** True for a photo in the API's own uploads folder (another site's /uploads/ address is not ours to resize). */
+function isUploadedPhoto(resolved: string): boolean {
+  const ours = resolved.startsWith('/uploads/') || resolved.startsWith(`${getApiBaseUrl().replace(/\/api$/, '')}/uploads/`)
+  return ours && PHOTO_FILE.test(resolved)
+}
+/**
+ * A smaller copy of a photo, about `width` px wide: for uploaded photos the API answers `?w=` with
+ * a WebP copy (resized-upload.ts there). Anything else cannot be resized and gives null: another
+ * site's image, an SVG, or a photo in the storefront's own public folder. Those public photos are
+ * kept small as files instead; Next's image optimizer is not used for them because the live
+ * storefront runs without the `sharp` library that optimizer needs to be fast.
+ */
+function sizedCopy(resolved: string, width: number): { url: string; width: number } | null {
+  if (isUploadedPhoto(resolved)) return { url: `${resolved}?w=${width}`, width }
+  return null
+}
+
+/** A photo at about the width it is shown instead of the full-size file. Images that cannot be resized pass through unchanged. */
+export function sizedImageUrl(url: string | null | undefined, width: number): string | undefined {
+  const resolved = resolveImageUrl(url)
+  if (!resolved) return resolved
+  return sizedCopy(resolved, width)?.url ?? resolved
+}
+
+/** `srcSet` offering a photo at several widths, so each screen downloads the smallest one that is sharp. */
+export function imageSrcSet(url: string | null | undefined, widths: number[]): string | undefined {
+  const resolved = resolveImageUrl(url)
+  if (!resolved) return undefined
+  const seen = new Set<number>()
+  const entries: string[] = []
+  for (const width of widths) {
+    const copy = sizedCopy(resolved, width)
+    if (!copy || seen.has(copy.width)) continue
+    seen.add(copy.width)
+    entries.push(`${copy.url} ${copy.width}w`)
+  }
+  return entries.length > 0 ? entries.join(', ') : undefined
 }

@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronLeft, ChevronRight, Download, FileText, Loader2, Mail, RefreshCcw, Search } from 'lucide-react'
-import { apiBaseUrl, apiFetch, downloadBlob } from '../services/api'
+import { Calendar, Download, FileText, Loader2, Mail, RefreshCcw, Search, X } from 'lucide-react'
+import { apiFetch, downloadBlob, downloadSalesDetailsExcel } from '../services/api'
+import Pagination, { PageSizeSelect, usePageSize } from '../components/Pagination'
 
-const ITEMS_PER_PAGE = 20
 
 const statusTabs = [
   { key: '', label: 'All' },
@@ -11,6 +11,17 @@ const statusTabs = [
   { key: 'unpaid', label: 'Unpaid' },
   { key: 'cancelled', label: 'Cancelled' },
 ] as const
+
+function currentMonthValue(): string {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+}
+
+function monthLabel(month: string): string {
+  if (!month) return ''
+  const [y, m] = month.split('-').map(Number)
+  return new Date(y, m - 1, 1).toLocaleString('en-IN', { month: 'long', year: 'numeric' })
+}
 
 const statusColors: Record<string, string> = {
   paid: 'text-green-600',
@@ -21,9 +32,11 @@ const statusColors: Record<string, string> = {
 export default function InvoiceManagementPage() {
   const queryClient = useQueryClient()
   const [currentPage, setCurrentPage] = useState(1)
+  const [pageSize, setPageSize] = usePageSize('invoices')
   const [search, setSearch] = useState('')
   const [searchInput, setSearchInput] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
+  const [monthFilter, setMonthFilter] = useState('')
   const [successMsg, setSuccessMsg] = useState('')
   const [exportingExcel, setExportingExcel] = useState(false)
   const [downloadingPdf, setDownloadingPdf] = useState<number | null>(null)
@@ -31,9 +44,7 @@ export default function InvoiceManagementPage() {
   async function handleExportExcel() {
     setExportingExcel(true)
     try {
-      const params = new URLSearchParams()
-      if (statusFilter) params.set('status', statusFilter)
-      await downloadBlob(`/admin/invoices/export/excel?${params.toString()}`, `invoices-${new Date().toISOString().slice(0, 10)}.xlsx`)
+      await downloadSalesDetailsExcel({ status: statusFilter || undefined, month: monthFilter || undefined })
     } catch (err: any) {
       setSuccessMsg(err.message || 'Export failed')
       setTimeout(() => setSuccessMsg(''), 4000)
@@ -55,18 +66,18 @@ export default function InvoiceManagementPage() {
   }
 
   const { data, isLoading } = useQuery({
-    queryKey: ['invoices', currentPage, search, statusFilter],
+    queryKey: ['invoices', currentPage, pageSize, search, statusFilter, monthFilter],
     queryFn: async () => {
-      const params = new URLSearchParams({ page: String(currentPage), perPage: String(ITEMS_PER_PAGE) })
+      const params = new URLSearchParams({ page: String(currentPage), perPage: String(pageSize) })
       if (search) params.set('search', search)
       if (statusFilter) params.set('status', statusFilter)
+      if (monthFilter) params.set('month', monthFilter)
       return apiFetch<{ items: Array<Record<string, unknown>>; total: number; page: number; perPage: number; totalPages: number }>(`/admin/invoices?${params.toString()}`)
     },
   })
 
   const items = data?.items || []
   const totalItems = data?.total ?? items.length
-  const totalPages = data?.totalPages ?? Math.max(1, Math.ceil(totalItems / ITEMS_PER_PAGE))
 
   const statusUpdateMut = useMutation({
     mutationFn: async ({ id, status }: { id: number; status: string }) => {
@@ -98,23 +109,49 @@ export default function InvoiceManagementPage() {
     setCurrentPage(1)
   }
 
+  function handleMonthFilter(value: string) {
+    setMonthFilter(value)
+    setCurrentPage(1)
+  }
+
   return (
     <div className="space-y-6">
-      <section className="admin-card rounded-lg p-6">
+      <section>
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-[var(--burgundy)]">Finance</p>
-            <h1 className="mt-2 font-display text-3xl font-semibold text-[var(--gold)] md:text-4xl">Invoices</h1>
+            <p className="text-[12.5px] text-[var(--muted)]">Finance</p>
+            <h1 className="text-[22px] font-bold tracking-[-0.02em] text-[var(--text)]">Invoices</h1>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="inline-flex items-center gap-1.5 rounded border border-[var(--line)] bg-[var(--panel-strong)] px-2 py-1 text-xs font-semibold text-[var(--muted)]">
+              <Calendar className="h-3.5 w-3.5" />
+              <input
+                type="month"
+                value={monthFilter}
+                max={currentMonthValue()}
+                onChange={e => handleMonthFilter(e.target.value)}
+                className="admin-input bg-transparent text-sm text-[var(--text)] outline-none"
+                title="Filter invoices by month"
+              />
+              {monthFilter ? (
+                <button type="button" onClick={() => handleMonthFilter('')} className="text-[var(--muted)] hover:text-[var(--text)]" title="Clear month">
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              ) : (
+                <button type="button" onClick={() => handleMonthFilter(currentMonthValue())} className="text-[12.5px] text-[var(--muted)] hover:text-[var(--text)]" title="This month">
+                  This month
+                </button>
+              )}
+            </label>
             <button
               type="button"
               onClick={handleExportExcel}
               disabled={exportingExcel}
-              className="inline-flex items-center gap-1.5 rounded border border-[var(--line)] px-3 py-1.5 text-xs font-bold text-[var(--gold)] transition-colors hover:bg-[var(--burgundy-soft)]"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--text)] transition-colors hover:bg-[var(--burgundy-soft)] disabled:opacity-50"
+              title={monthFilter ? `Download Sales Details for ${monthLabel(monthFilter)}` : 'Download Sales Details for all invoices'}
             >
               {exportingExcel ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-              Export Excel
+              {monthFilter ? `Export ${monthLabel(monthFilter)}` : 'Export Excel'}
             </button>
           </div>
         </div>
@@ -127,7 +164,8 @@ export default function InvoiceManagementPage() {
           </div>
         )}
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <PageSizeSelect pageSize={pageSize} onPageSizeChange={setPageSize} onPageChange={setCurrentPage} />
             <div className="relative">
               <input
                 type="text"
@@ -142,7 +180,7 @@ export default function InvoiceManagementPage() {
               </button>
             </div>
             <button type="button" onClick={() => queryClient.invalidateQueries({ queryKey: ['invoices'] })}
-              className="rounded border border-[var(--line)] p-1.5 text-[var(--muted)] hover:bg-[var(--panel-strong)]"
+              className="rounded-lg border border-[var(--line)] p-1.5 text-[var(--muted)] hover:bg-[var(--panel-strong)]"
             >
               <RefreshCcw className="h-3.5 w-3.5" />
             </button>
@@ -150,7 +188,7 @@ export default function InvoiceManagementPage() {
           <div className="flex gap-1">
             {statusTabs.map(tab => (
               <button key={tab.key} type="button" onClick={() => handleStatusFilter(tab.key)}
-                className={`rounded px-3 py-1.5 text-xs font-bold uppercase tracking-[0.12em] transition-colors ${statusFilter === tab.key ? 'bg-[var(--burgundy)] text-white' : 'text-[var(--muted)] hover:bg-[var(--panel-strong)]'}`}
+                className={`rounded-full px-3 py-1.5 text-xs font-semibold capitalize transition-colors ${statusFilter === tab.key ? 'bg-[var(--burgundy)] text-white' : 'text-[var(--muted)] hover:bg-[var(--panel-strong)]'}`}
               >
                 {tab.label}
               </button>
@@ -165,7 +203,9 @@ export default function InvoiceManagementPage() {
         ) : items.length === 0 ? (
           <div className="flex flex-col items-center gap-3 py-16">
             <FileText className="h-10 w-10 text-[var(--muted)]" />
-            <p className="text-sm font-semibold text-[var(--muted)]">No invoices found.</p>
+            <p className="text-sm font-semibold text-[var(--muted)]">
+              {monthFilter ? `No invoices in ${monthLabel(monthFilter)}.` : 'No invoices found.'}
+            </p>
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -188,7 +228,7 @@ export default function InvoiceManagementPage() {
                   const order = inv.Order || {}
                   return (
                     <tr key={inv.id} className="border-b border-[var(--line)] last:border-0 hover:bg-[var(--panel-strong)]">
-                      <td className="py-3 pr-4 text-sm text-[var(--muted)]">{(currentPage - 1) * ITEMS_PER_PAGE + idx + 1}</td>
+                      <td className="py-3 pr-4 text-sm text-[var(--muted)]">{(currentPage - 1) * pageSize + idx + 1}</td>
                       <td className="py-3 pr-4 font-semibold text-[var(--text)]">{String(inv.invoiceNumber || '')}</td>
                       <td className="py-3 pr-4 text-sm text-[var(--muted)]">{inv.invoiceDate ? String(inv.invoiceDate).slice(0, 10) : '–'}</td>
                       <td className="py-3 pr-4 text-sm font-semibold">{String(order.orderNumber || '')}</td>
@@ -212,7 +252,7 @@ export default function InvoiceManagementPage() {
                             type="button"
                             onClick={() => emailMut.mutate(inv.id as number)}
                             disabled={emailMut.isPending}
-                            className="rounded border border-[var(--line)] p-1.5 text-[var(--muted)] hover:bg-[var(--panel-strong)] disabled:opacity-40"
+                            className="rounded-lg border border-[var(--line)] p-1.5 text-[var(--muted)] hover:bg-[var(--panel-strong)] disabled:opacity-40"
                             title="Email Invoice"
                           >
                             {emailMut.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Mail className="h-3.5 w-3.5" />}
@@ -221,7 +261,7 @@ export default function InvoiceManagementPage() {
                             type="button"
                             onClick={() => handleDownloadPdf(inv.id as number, String(inv.invoiceNumber || ''))}
                             disabled={downloadingPdf === inv.id}
-                            className="rounded border border-[var(--line)] p-1.5 text-[var(--muted)] hover:bg-[var(--panel-strong)] disabled:opacity-40"
+                            className="rounded-lg border border-[var(--line)] p-1.5 text-[var(--muted)] hover:bg-[var(--panel-strong)] disabled:opacity-40"
                             title="Download PDF"
                           >
                             {downloadingPdf === inv.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
@@ -236,22 +276,9 @@ export default function InvoiceManagementPage() {
           </div>
         )}
 
-        <div className="mt-4 flex items-center justify-between">
-          <p className="text-xs text-[var(--muted)]">{totalItems} invoice{totalItems !== 1 ? 's' : ''}</p>
-          <div className="flex items-center gap-2">
-            <button type="button" disabled={currentPage <= 1} onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-              className="rounded border border-[var(--line)] p-1.5 text-[var(--muted)] hover:bg-[var(--panel-strong)] disabled:opacity-30"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-            <span className="text-xs font-semibold text-[var(--muted)]">{currentPage} / {totalPages}</span>
-            <button type="button" disabled={currentPage >= totalPages} onClick={() => setCurrentPage(p => p + 1)}
-              className="rounded border border-[var(--line)] p-1.5 text-[var(--muted)] hover:bg-[var(--panel-strong)] disabled:opacity-30"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
+        {!isLoading && totalItems > 0 ? (
+          <Pagination className="mt-4 !px-0" page={currentPage} pageSize={pageSize} total={totalItems} onPageChange={setCurrentPage} />
+        ) : null}
       </section>
     </div>
   )

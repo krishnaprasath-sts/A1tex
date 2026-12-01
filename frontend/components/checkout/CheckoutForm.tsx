@@ -25,7 +25,7 @@ export default function CheckoutForm({ isBuyNow }: { isBuyNow?: boolean }) {
   const router = useRouter()
   const { items: cartItems, subtotal: cartSubtotal, clearCart } = useCart()
   const { session } = useAuth()
-  const { shippingTotal, setShippingTotal, shippingCalculated, setShippingCalculated, setIsProcessing, paymentMethod, setPaymentMethod, couponCode, selectedCourierName, setSelectedCourierName, selectedCourierCode, setSelectedCourierCode } = useCheckout()
+  const { shippingTotal, setShippingTotal, shippingCalculated, setShippingCalculated, setAddressEntered, setIsProcessing, paymentMethod, setPaymentMethod, couponCode, selectedCourierName, setSelectedCourierName, selectedCourierCode, setSelectedCourierCode } = useCheckout()
 
   const [mounted, setMounted] = useState(false)
   const [buyNowItem, setBuyNowItem] = useState<any | null>(null)
@@ -182,7 +182,8 @@ export default function CheckoutForm({ isBuyNow }: { isBuyNow?: boolean }) {
           body: JSON.stringify({
             pincode: activePin && activePin.length >= 6 ? activePin : undefined,
             state: activeState || undefined,
-            items: checkoutItems.map(i => ({ weight: (i as any).weightKg ?? 0.5, quantity: i.qty })),
+            // productId lets the server price shipping from the product's own weight and packed size.
+            items: checkoutItems.map(i => ({ productId: Number(i.id) || undefined, weight: (i as any).weightKg ?? 0.5, quantity: i.qty })),
             subtotal: checkoutSubtotal,
             cod: false,
           }),
@@ -255,6 +256,17 @@ export default function CheckoutForm({ isBuyNow }: { isBuyNow?: boolean }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pincode])
 
+
+  // Shipping charge is shown in the order summary only after the delivery address is entered
+  useEffect(() => {
+    setAddressEntered(
+      address.trim().length > 0 &&
+      city.trim().length > 0 &&
+      state.trim().length > 0 &&
+      /^\d{6}$/.test(pincode.trim()),
+    )
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [address, city, state, pincode])
 
   // Load initial shipping courier options so they are visible right away
   useEffect(() => {
@@ -961,6 +973,7 @@ export default function CheckoutForm({ isBuyNow }: { isBuyNow?: boolean }) {
         currentState={state}
         pincode={pincode}
         subtotal={checkoutSubtotal}
+        items={checkoutItems.map(i => ({ productId: Number(i.id) || undefined, weight: (i as any).weightKg ?? 0.5, quantity: i.qty }))}
         selectedCourierCode={selectedCourierCode}
         onSelectCourier={chosen => {
           setSelectedCourierCode(chosen.code)

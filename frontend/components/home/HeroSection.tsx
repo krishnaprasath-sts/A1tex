@@ -4,7 +4,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import Link from 'next/link'
 import { ChevronLeft, ChevronRight, Sparkles } from 'lucide-react'
 import { requestHomeData } from '@/components/home/HomeComponents'
-import { resolveImageUrl } from '@/lib/api/client'
+import { sizedImageUrl } from '@/lib/api/client'
 import type { StorefrontBanner } from '@/lib/api/types'
 
 const BG_SAREE_IMG = '/new_hero_bg_saree.png'
@@ -12,7 +12,8 @@ const BG_SAREE_IMG = '/new_hero_bg_saree.png'
 function DynamicBannerSlide({ banner }: { banner: StorefrontBanner }) {
   const ctaUrl = banner.ctaUrl || '/shop'
   const ctaText = banner.ctaLabel?.trim() || 'Explore Collection'
-  const bgImg = banner.imageUrl ? resolveImageUrl(banner.imageUrl) : BG_SAREE_IMG
+  // Banners fill the screen, so they get the largest resized copy rather than a card-sized one.
+  const bgImg = banner.imageUrl ? sizedImageUrl(banner.imageUrl, 1600) : BG_SAREE_IMG
 
   return (
     <div className="relative flex h-full w-full items-center justify-center overflow-hidden bg-[var(--charcoal)]">

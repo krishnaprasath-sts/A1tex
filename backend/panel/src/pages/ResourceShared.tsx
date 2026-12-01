@@ -179,7 +179,7 @@ export function ImageField({ field, item }: { field: ResourceField; item?: Recor
               type="button"
               disabled={uploading}
               onClick={() => fileRef.current?.click()}
-              className="rounded border border-[var(--line)] px-3 py-1.5 text-xs font-bold uppercase tracking-[0.12em] text-[var(--burgundy)] transition-colors hover:bg-[var(--gold-soft)] disabled:opacity-50"
+              className="rounded-full border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--burgundy)] transition-colors hover:bg-[var(--gold-soft)] disabled:opacity-50"
             >
               {uploading ? 'Uploading…' : 'Change'}
             </button>
@@ -195,7 +195,7 @@ export function ImageField({ field, item }: { field: ResourceField; item?: Recor
             uploadError ? 'border-red-400' : 'border-[var(--line)] hover:border-[var(--gold)]'
           }`}
         >
-          <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--muted)]">
+          <span className="text-[12.5px] font-semibold text-[var(--muted)]">
             {uploading ? 'Uploading…' : 'Click to Upload Image'}
           </span>
           <span className="text-[10px] text-[var(--muted)]/60">JPEG, PNG, WebP, or SVG — Max 5 MB</span>
@@ -238,7 +238,7 @@ export function FieldControl({ field, item }: { field: ResourceField; item?: Rec
           name={field.name}
           type="checkbox"
           defaultChecked={Boolean(value)}
-          className="h-4 w-4 accent-[#520001]"
+          className="h-4 w-4 accent-[#6b2170]"
         />
         <span className="text-sm font-semibold text-[var(--text)]">{field.label}</span>
       </label>
@@ -330,7 +330,7 @@ export function DeleteConfirmDialog({
 }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-      <div className="mx-4 w-full max-w-md rounded-lg border border-[var(--line)] bg-[var(--panel)] p-6 shadow-2xl">
+      <div className="mx-4 w-full max-w-md rounded-[18px] border border-[var(--line)] bg-[var(--panel)] p-6 shadow-2xl">
         <div className="flex items-start gap-4">
           <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-red-100 text-red-600">
             <AlertTriangle className="h-5 w-5" />
@@ -357,7 +357,7 @@ export function DeleteConfirmDialog({
             type="button"
             onClick={onCancel}
             disabled={pending}
-            className="rounded border border-[var(--line)] px-4 py-2 text-sm font-bold text-[var(--burgundy)] transition-colors hover:bg-[var(--gold-soft)] disabled:opacity-50"
+            className="rounded-full border border-[var(--line)] px-4 py-2 text-sm font-semibold text-[var(--burgundy)] transition-colors hover:bg-[var(--gold-soft)] disabled:opacity-50"
           >
             {errorMessage ? 'Close' : 'Cancel'}
           </button>
@@ -366,7 +366,7 @@ export function DeleteConfirmDialog({
               type="button"
               onClick={onConfirm}
               disabled={pending}
-              className="flex items-center gap-2 rounded bg-red-600 px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-red-700 disabled:opacity-50"
+              className="flex items-center gap-2 rounded-full bg-red-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-red-700 disabled:opacity-50"
             >
               {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
               {pending ? 'Deleting…' : 'Delete'}

@@ -3,6 +3,8 @@ import Footer from '@/components/layout/Footer'
 
 export const metadata = {
   title: 'Shipping & Policy | A1 TEX',
+  description: 'A1 TEX shipping times and charges across India, and how returns, exchanges and refunds work.',
+  alternates: { canonical: '/shipping-and-refund' },
 }
 
 export default function ShippingAndRefundPolicyPage() {

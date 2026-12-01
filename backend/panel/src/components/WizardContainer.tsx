@@ -37,7 +37,7 @@ export default function WizardContainer({
         <button
           type="button"
           onClick={onCancel}
-          className="inline-flex items-center gap-2 rounded border border-[var(--line)] px-3 py-2 text-sm font-semibold text-[var(--gold)] transition-colors hover:bg-[var(--burgundy-soft)]"
+          className="inline-flex items-center gap-2 rounded-full border border-[var(--line)] px-3 py-2 text-sm font-semibold text-[var(--text)] transition-colors hover:bg-[var(--burgundy-soft)]"
         >
           <ArrowLeft className="h-4 w-4" />
           <span>Back</span>
@@ -56,10 +56,10 @@ export default function WizardContainer({
               <Check className="h-5 w-5" />
             </div>
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-[var(--burgundy)]">
+              <p className="text-[12.5px] text-[var(--muted)]">
                 {steps[currentStep].label}
               </p>
-              <h1 className="font-display text-xl font-semibold text-[var(--gold)] md:text-2xl">
+              <h1 className="text-[22px] font-bold tracking-[-0.02em] text-[var(--text)]">
                 {steps[currentStep].description}
               </h1>
             </div>
@@ -81,7 +81,7 @@ export default function WizardContainer({
                   type="button"
                   onClick={onPrev}
                   disabled={isSubmitting}
-                  className="rounded border border-[var(--line)] px-5 py-2.5 text-sm font-bold text-[var(--gold)] transition-colors hover:bg-[var(--burgundy-soft)] disabled:opacity-50"
+                  className="rounded-full border border-[var(--line)] px-5 py-2.5 text-sm font-semibold text-[var(--text)] transition-colors hover:bg-[var(--burgundy-soft)] disabled:opacity-50"
                 >
                   <span className="flex items-center gap-2">
                     <ArrowLeft className="h-4 w-4" />
@@ -96,7 +96,7 @@ export default function WizardContainer({
                   type="button"
                   onClick={onNext}
                   disabled={isSubmitting}
-                  className="inline-flex items-center gap-2 rounded bg-[var(--gold)] px-6 py-2.5 text-sm font-bold text-white transition-colors hover:opacity-90 disabled:opacity-50"
+                  className="inline-flex items-center gap-2 rounded-full bg-[var(--burgundy)] px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:opacity-90 disabled:opacity-50"
                 >
                   Next
                   <ArrowRight className="h-4 w-4" />
@@ -106,7 +106,7 @@ export default function WizardContainer({
                   type="button"
                   onClick={onSubmit}
                   disabled={isSubmitting || isPending}
-                  className="inline-flex items-center justify-center gap-2 rounded bg-[var(--gold)] px-6 py-2.5 text-sm font-bold uppercase tracking-[0.14em] text-white transition-colors hover:opacity-90 disabled:opacity-50"
+                  className="inline-flex items-center justify-center gap-2 rounded-full bg-[var(--burgundy)] px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:opacity-90 disabled:opacity-50"
                 >
                   {isSubmitting || isPending ? (
                     <Loader2 className="h-4 w-4 animate-spin" />

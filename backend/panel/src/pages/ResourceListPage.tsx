@@ -1,17 +1,29 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronLeft, ChevronRight, Edit3, Loader2, Plus, Trash2, AlertTriangle } from 'lucide-react'
+import { Edit3, Loader2, Plus, Trash2, AlertTriangle } from 'lucide-react'
 import type { ResourceConfig } from '../app/resources'
 import { bulkDeleteResource, deleteResource, listResource } from '../services/api'
+import Pagination, { PageSizeSelect, usePageSize } from '../components/Pagination'
 import { DeleteConfirmDialog, itemLabel, TableCell } from './ResourceShared'
 
+
+const COLUMN_LABELS: Record<string, string> = { id: 'ID', imageUrl: 'Image', createdAt: 'Created', phonenumber: 'Phone number' }
+
+/** Readable table heading for a column key: the form field's label when there is one, else the key in words. */
+function columnLabel(column: string, config: ResourceConfig): string {
+  if (COLUMN_LABELS[column]) return COLUMN_LABELS[column]
+  const field = config.fields.find(f => f.name === column)
+  if (field) return field.label
+  const words = column.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').trim()
+  return words.charAt(0).toUpperCase() + words.slice(1).toLowerCase()
+}
 
 export default function ResourceListPage({ config }: { config: ResourceConfig }) {
   const navigate = useNavigate()
   const location = useLocation()
   const queryClient = useQueryClient()
-  const ITEMS_PER_PAGE = config.api === 'categories' ? 100 : 20
+  const [pageSize, setPageSize] = usePageSize(config.api)
   const [deleteTarget, setDeleteTarget] = useState<Record<string, unknown> | null>(null)
   const [currentPage, setCurrentPage] = useState(1)
   const [selectedIds, setSelectedIds] = useState<Set<string | number>>(new Set())
@@ -30,8 +42,8 @@ export default function ResourceListPage({ config }: { config: ResourceConfig })
   }, [successMsg])
 
   const { data, isLoading, refetch } = useQuery({
-    queryKey: ['resource', config.api, currentPage],
-    queryFn: () => listResource(config.api, currentPage, ITEMS_PER_PAGE),
+    queryKey: ['resource', config.api, currentPage, pageSize],
+    queryFn: () => listResource(config.api, currentPage, pageSize),
   })
 
   const items = data?.items || []
@@ -46,7 +58,6 @@ export default function ResourceListPage({ config }: { config: ResourceConfig })
   }, [currentPage])
 
   const totalItems = data?.total ?? items.length
-  const totalPages = data?.totalPages ?? Math.max(1, Math.ceil(totalItems / ITEMS_PER_PAGE))
 
   const [deleteError, setDeleteError] = useState('')
 
@@ -121,14 +132,14 @@ export default function ResourceListPage({ config }: { config: ResourceConfig })
   return (
     <div className="space-y-6">
       {/* ─── Page Header ──────────────────────────────────── */}
-      <section className="admin-card rounded-lg p-6">
+      <section>
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-[var(--burgundy)]">
+            <p className="text-[12.5px] text-[var(--muted)]">
               {config.eyebrow}
             </p>
-            <h1 className="mt-2 flex items-center gap-3 font-display text-3xl font-semibold text-[var(--gold)] md:text-4xl">
-              <config.Icon className="h-7 w-7 md:h-8 md:w-8" />
+            <h1 className="flex items-center gap-2.5 text-[22px] font-bold tracking-[-0.02em] text-[var(--text)]">
+              <config.Icon className="h-6 w-6 text-[var(--burgundy)]" />
               {config.title}
             </h1>
           </div>
@@ -152,7 +163,7 @@ export default function ResourceListPage({ config }: { config: ResourceConfig })
               <button
                 type="button"
                 onClick={() => navigate(`/${basePath}/new`)}
-                className="inline-flex items-center gap-2 rounded bg-[var(--gold)] px-4 py-2.5 text-sm font-bold text-white transition-colors hover:opacity-90"
+                className="inline-flex items-center gap-2 rounded-full bg-[var(--burgundy)] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:opacity-90"
               >
                 <Plus className="h-4 w-4" />
                 Add New
@@ -184,21 +195,9 @@ export default function ResourceListPage({ config }: { config: ResourceConfig })
       {/* ─── Data Table ───────────────────────────────────── */}
       <section className="admin-card overflow-hidden rounded-lg">
         {/* Record count bar */}
-        {!isLoading && items.length > 0 ? (
+        {(isLoading || items.length > 0) ? (
           <div className="border-b border-[var(--line)] px-5 py-3 flex justify-between items-center">
-            <p className="text-[14.5px] font-semibold text-[var(--muted)]">
-              Showing{' '}
-              <span className="text-[var(--text)]">
-                {Math.min((currentPage - 1) * ITEMS_PER_PAGE + 1, totalItems)}
-              </span>
-              {' '}to{' '}
-              <span className="text-[var(--text)]">
-                {Math.min(currentPage * ITEMS_PER_PAGE, totalItems)}
-              </span>
-              {' '}of{' '}
-              <span className="text-[var(--text)]">{totalItems}</span>{' '}
-              {totalItems === 1 ? 'record' : 'records'}
-            </p>
+            <PageSizeSelect pageSize={pageSize} onPageSizeChange={setPageSize} onPageChange={setCurrentPage} />
             {!config.hideActions && selectedCount > 0 && (
               <p className="text-sm font-semibold text-[var(--burgundy)]">
                 {selectedCount} selected
@@ -217,7 +216,7 @@ export default function ResourceListPage({ config }: { config: ResourceConfig })
                       type="checkbox"
                       checked={allSelected}
                       onChange={toggleSelectAll}
-                      className="h-4 w-4 accent-[#520001] cursor-pointer"
+                      className="h-4 w-4 accent-[#6b2170] cursor-pointer"
                       aria-label="Select all"
                     />
                   </th>
@@ -227,7 +226,7 @@ export default function ResourceListPage({ config }: { config: ResourceConfig })
                 )}
                 {visibleColumns.map(column => (
                   <th key={column} className="px-5 py-3.5 font-bold">
-                    {column}
+                    {columnLabel(column, config)}
                   </th>
                 ))}
                 {!config.hideActions && (
@@ -249,13 +248,13 @@ export default function ResourceListPage({ config }: { config: ResourceConfig })
                         type="checkbox"
                         checked={selectedIds.has(item.id)}
                         onChange={() => toggleSelect(item.id)}
-                        className="h-4 w-4 accent-[#520001] cursor-pointer"
+                        className="h-4 w-4 accent-[#6b2170] cursor-pointer"
                         aria-label={`Select ${itemLabel(item)}`}
                       />
                     </td>
                   )}
                   {!config.hideSerialNumber && (
-                    <td className="px-5 py-4 font-semibold text-[var(--muted)]">{(currentPage - 1) * ITEMS_PER_PAGE + idx + 1}</td>
+                    <td className="px-5 py-4 font-semibold text-[var(--muted)]">{(currentPage - 1) * pageSize + idx + 1}</td>
                   )}
                   {visibleColumns.map(column => (
                     <TableCell key={column} column={column} item={item} items={data?.items} />
@@ -269,7 +268,7 @@ export default function ResourceListPage({ config }: { config: ResourceConfig })
                             onClick={() =>
                               navigate(`/${basePath}/edit/${item.id}`, { state: { item } })
                             }
-                            className="rounded border border-[var(--line)] p-2 text-[var(--gold)] transition-colors hover:bg-[var(--burgundy-soft)]"
+                            className="rounded-lg border border-[var(--line)] p-2 text-[var(--gold)] transition-colors hover:bg-[var(--burgundy-soft)]"
                             aria-label={`Edit ${itemLabel(item)}`}
                           >
                             <Edit3 className="h-4 w-4" />
@@ -279,7 +278,7 @@ export default function ResourceListPage({ config }: { config: ResourceConfig })
                           type="button"
                           onClick={() => setDeleteTarget(item)}
                           disabled={deleteMutation.isPending}
-                          className="rounded border border-red-200 p-2 text-red-700 transition-colors hover:bg-red-50 disabled:opacity-50 dark:hover:bg-red-950/20"
+                          className="rounded-lg border border-red-200 p-2 text-red-700 transition-colors hover:bg-red-50 disabled:opacity-50 dark:hover:bg-red-950/20"
                           aria-label={`Delete ${itemLabel(item)}`}
                         >
                           {deleteMutation.isPending && deleteTarget?.id === item.id ? (
@@ -312,7 +311,7 @@ export default function ResourceListPage({ config }: { config: ResourceConfig })
                         <button
                           type="button"
                           onClick={() => navigate(`/${basePath}/new`)}
-                          className="mt-1 inline-flex items-center gap-2 rounded bg-[var(--gold)] px-4 py-2 text-xs font-bold text-white transition-colors hover:opacity-90"
+                          className="mt-1 inline-flex items-center gap-2 rounded-full bg-[var(--burgundy)] px-4 py-2 text-xs font-semibold text-white transition-colors hover:opacity-90"
                         >
                           <Plus className="h-3.5 w-3.5" />
                           Create First Entry
@@ -327,32 +326,8 @@ export default function ResourceListPage({ config }: { config: ResourceConfig })
         </div>
 
         {/* Pagination Controls */}
-        {!isLoading && totalPages > 1 ? (
-          <div className="flex items-center justify-between border-t border-[var(--line)] px-5 py-3.5">
-            <p className="text-[13.5px] font-semibold text-[var(--muted)]">
-              Page {currentPage} of {totalPages}
-            </p>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                disabled={currentPage === 1}
-                className="inline-flex items-center gap-1 rounded border border-[var(--line)] px-3 py-1.5 text-[13px] font-bold text-[var(--gold)] transition-colors hover:bg-[var(--burgundy-soft)] disabled:opacity-50"
-              >
-                <ChevronLeft className="h-4 w-4" />
-                Prev
-              </button>
-              <button
-                type="button"
-                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                disabled={currentPage === totalPages}
-                className="inline-flex items-center gap-1 rounded border border-[var(--line)] px-3 py-1.5 text-[13px] font-bold text-[var(--gold)] transition-colors hover:bg-[var(--burgundy-soft)] disabled:opacity-50"
-              >
-                Next
-                <ChevronRight className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
+        {!isLoading && totalItems > 0 ? (
+          <Pagination page={currentPage} pageSize={pageSize} total={totalItems} onPageChange={setCurrentPage} />
         ) : null}
 
         {/* Loading state */}
@@ -380,7 +355,7 @@ export default function ResourceListPage({ config }: { config: ResourceConfig })
       {/* ─── Bulk Delete Confirmation ─────────────────────── */}
       {bulkDeleteConfirm ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-          <div className="mx-4 w-full max-w-md rounded-lg border border-[var(--line)] bg-[var(--panel)] p-6 shadow-2xl">
+          <div className="mx-4 w-full max-w-md rounded-[18px] border border-[var(--line)] bg-[var(--panel)] p-6 shadow-2xl">
             <div className="flex items-start gap-4">
               <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-red-100 text-red-600">
                 <AlertTriangle className="h-5 w-5" />
@@ -401,7 +376,7 @@ export default function ResourceListPage({ config }: { config: ResourceConfig })
                 type="button"
                 onClick={() => setBulkDeleteConfirm(false)}
                 disabled={bulkDeleteMutation.isPending}
-                className="rounded border border-[var(--line)] px-4 py-2 text-sm font-bold text-[var(--burgundy)] transition-colors hover:bg-[var(--gold-soft)] disabled:opacity-50"
+                className="rounded-full border border-[var(--line)] px-4 py-2 text-sm font-semibold text-[var(--burgundy)] transition-colors hover:bg-[var(--gold-soft)] disabled:opacity-50"
               >
                 Cancel
               </button>
@@ -409,7 +384,7 @@ export default function ResourceListPage({ config }: { config: ResourceConfig })
                 type="button"
                 onClick={() => bulkDeleteMutation.mutate(Array.from(selectedIds))}
                 disabled={bulkDeleteMutation.isPending}
-                className="flex items-center gap-2 rounded bg-red-600 px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-red-700 disabled:opacity-50"
+                className="flex items-center gap-2 rounded-full bg-red-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-red-700 disabled:opacity-50"
               >
                 {bulkDeleteMutation.isPending ? (
                   <Loader2 className="h-4 w-4 animate-spin" />

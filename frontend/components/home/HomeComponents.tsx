@@ -2,9 +2,9 @@
 
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import Link from 'next/link'
-import { ArrowRight, ChevronLeft, ChevronRight, Shield, Clock, Globe, Truck } from 'lucide-react'
+import { ArrowRight, ChevronLeft, ChevronRight, Shield, Clock, Globe } from 'lucide-react'
 import { fetchStorefrontHome } from '@/lib/api/storefront'
-import { resolveImageUrl } from '@/lib/api/client'
+import { imageSrcSet, resolveImageUrl, sizedImageUrl } from '@/lib/api/client'
 import { getDiscount, mapToProductCardProduct } from '@/lib/api/mappers'
 import type { StorefrontHomeData } from '@/lib/api/types'
 import ProductCard from '@/components/product/ProductCard'
@@ -188,17 +188,7 @@ export function CollectionBanner() {
 
 /* -- Features Strip --------------------------------- */
 export function FeaturesStrip() {
-  const features = [
-    {
-      id: 'shipping',
-      title: "Free Shipping in India",
-      description: "On all orders above ₹999",
-      icon: (
-        <div className="relative flex items-center justify-center">
-          <Truck size={24} className="text-[var(--burgundy)] transition-transform duration-300 group-hover:scale-110" />
-        </div>
-      )
-    },
+  const features = [
     {
       id: 'delivery',
       title: "Fast & Safe Delivery",
@@ -227,7 +217,7 @@ export function FeaturesStrip() {
     <>
       <div className="heritage-thread-divider" aria-hidden="true" />
       <div className="w-full border-b border-[var(--ivory-dark)] bg-white/70 backdrop-blur-sm py-6 md:py-8 px-4 md:px-8 overflow-hidden">
-        <div className="max-w-[1400px] mx-auto flex overflow-x-auto hide-scrollbar snap-x snap-mandatory lg:grid lg:grid-cols-4 gap-4 md:gap-0 pb-2 md:pb-0 px-2 lg:px-0">
+        <div className="max-w-[1400px] mx-auto flex overflow-x-auto hide-scrollbar snap-x snap-mandatory lg:grid lg:grid-cols-3 gap-4 md:gap-0 pb-2 md:pb-0 px-2 lg:px-0">
           {features.map((feature, index) => (
             <div
               key={feature.id}
@@ -314,7 +304,7 @@ export function ShopBySection() {
                 >
                   <div className="relative w-full aspect-[4/5] overflow-hidden bg-[var(--ivory)]">
                     {img ? (
-                      <img src={resolveImageUrl(img)} alt={cat.name} loading="lazy"
+                      <img src={sizedImageUrl(img, 480)} srcSet={imageSrcSet(img, [320, 480, 640])} sizes="(min-width: 1024px) 20vw, 45vw" alt={cat.name} loading="lazy"
                         className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110" />
                     ) : (
                       <div className="flex h-full w-full items-center justify-center bg-[var(--gold-pale)]">
@@ -465,8 +455,8 @@ export function SubcatBar() {
         }
       `}} />
 
-      <h1 className="font-playfair text-3xl md:text-4xl font-medium italic mb-4 tracking-wide text-center z-10 relative"
-        style={{ color: 'var(--burgundy-dark)' }}>Collection</h1>
+      <h2 className="font-playfair text-3xl md:text-4xl font-medium italic mb-4 tracking-wide text-center z-10 relative"
+        style={{ color: 'var(--burgundy-dark)' }}>Collection</h2>
 
       {/* Parent category text tabs */}
       <div className="w-full max-w-4xl overflow-x-auto hide-scrollbar mb-8">
@@ -505,7 +495,7 @@ export function SubcatBar() {
         <div ref={scrollRef} className="overflow-x-auto hide-scrollbar">
           <div className="fabric-perspective flex min-w-max snap-x snap-mandatory items-start justify-start gap-8 px-4 pb-6 sm:gap-12 md:justify-center">
             {visibleCats.map((cat: any) => {
-              const img = resolveImageUrl(cat.image || cat.imageUrl)
+              const img = sizedImageUrl(cat.image || cat.imageUrl, 480)
               return (
                 <Link key={cat.name} href={getCategoryHref(cat)}
                   className="fabric-item group flex shrink-0 snap-center cursor-pointer flex-col items-center gap-4 outline-none no-underline"
@@ -1084,8 +1074,12 @@ function NewArrivalCard({ product }: { product: NewArrivalProduct }) {
 
       <Link href={href} className="relative block aspect-[3/4] overflow-hidden bg-[var(--ivory-dark)] no-underline">
         <img
-          src={resolveImageUrl(product.image || product.imageUrl)}
+          src={sizedImageUrl(product.image || product.imageUrl, 640)}
+          srcSet={imageSrcSet(product.image || product.imageUrl, [320, 480, 640, 800])}
+          sizes="(min-width: 1280px) 25vw, (min-width: 1024px) 33vw, 50vw"
           alt={product.name}
+          loading="lazy"
+          decoding="async"
           className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
         />
       </Link>
@@ -1206,7 +1200,8 @@ export function ProductGrid() {
                       size: target?.size,
                       variantId: target?.id,
                       variantLabel: target?.label,
-                      stock: target?.stockQty ?? product.stockQty,
+                      stock: product.isPrebooking ? undefined : (target?.stockQty ?? product.stockQty),
+                      isPrebooking: Boolean(product.isPrebooking),
                     })
                     cart.setDrawerOpen(true)
                   }}
@@ -1387,6 +1382,8 @@ export function HeritageSection() {
           <img
             src="/new_artisan_weaver.png"
             alt="Artisan Weaver working on handloom"
+            loading="lazy"
+            decoding="async"
             className="w-full h-full object-cover object-center"
           />
         </div>
@@ -1618,6 +1615,8 @@ export function FounderNoteSection() {
               <img
                 src="/founder_portrait.png"
                 alt="Founder of A1 TEX"
+                loading="lazy"
+                decoding="async"
                 className="w-full h-full object-cover transition-transform duration-1000 group-hover:scale-105"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-[var(--burgundy-dark)]/80 via-transparent to-transparent"></div>

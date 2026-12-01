@@ -34,6 +34,7 @@ export type CartItem = {
   qty: number
   stock?: number
   stockStatus?: string
+  isPrebooking?: boolean
   weightKg?: number
 }
 
@@ -67,8 +68,9 @@ function mapServerItem(s: ServerCartItem): CartItem {
     variantId: s.variantId || undefined,
     variantLabel: s.variantLabel || undefined,
     qty: s.quantity,
-    stock: s.productStock,
+    stock: s.isPrebooking ? undefined : s.productStock,
     stockStatus: s.productStatus,
+    isPrebooking: Boolean(s.isPrebooking),
     weightKg: s.weightKg ?? undefined,
   }
 }

@@ -22,6 +22,27 @@ const transporter = nodemailer.createTransport({
   },
 })
 
+/**
+ * Verifies SMTP credentials once at boot so a bad EMAIL_* config shows up in the server log
+ * instead of silently dropping every order mail. Never throws.
+ */
+export async function verifyEmailTransport(): Promise<boolean> {
+  if (!env.EMAIL_USER || !env.EMAIL_PASS) {
+    console.warn('[Email] EMAIL_USER / EMAIL_PASS not configured — no emails will be sent')
+    return false
+  }
+  try {
+    await transporter.verify()
+    const recipients = await resolveOrderNotificationRecipients().catch(() => [] as string[])
+    console.log('[Email] SMTP ready as ' + env.EMAIL_USER + ' via ' + (env.EMAIL_HOST || 'smtp.gmail.com') + ':' + (env.EMAIL_PORT || 587)
+      + '. Order notifications -> ' + (recipients.join(', ') || '(none! set ORDER_NOTIFY_EMAIL)'))
+    return true
+  } catch (err) {
+    console.error('[Email] SMTP verification FAILED — order emails will not be delivered:', (err as Error).message)
+    return false
+  }
+}
+
 async function pdfToBuffer(order: Record<string, unknown>, invoice: Record<string, unknown>, company?: Record<string, unknown>): Promise<Buffer> {
   const doc = generateInvoicePdf(order, invoice, company as any)
   const chunks: Buffer[] = []
@@ -584,13 +605,31 @@ export async function sendOrderConfirmationEmail(
     return sum + (lineTotal - lineTotal / (1 + gstRate / 100))
   }, 0)
 
+  const orderMeta = (order.metadata || {}) as Record<string, unknown>
+  const isPrebookingOrder = Boolean(orderMeta.prebooking)
+  const prebookingDispatchDateLabel = orderMeta.prebookingDispatchDate
+    ? new Date(String(orderMeta.prebookingDispatchDate)).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })
+    : ''
+  const prebookingDays = Number(orderMeta.prebookingDispatchDays || 0)
+  const prebookingDispatch = prebookingDays > 0
+    ? `within ${prebookingDays} day${prebookingDays === 1 ? '' : 's'}${prebookingDispatchDateLabel ? ` (by ${prebookingDispatchDateLabel})` : ''}`
+    : prebookingDispatchDateLabel
+  const prebookingBlock = isPrebookingOrder
+    ? `<div style="margin: 0 0 20px; padding: 12px 16px; background: #fff8e6; border: 1px solid #f0d9a6; border-radius: 8px; font-size: 13px; color: #6b4e00; line-height: 1.6;">
+        <strong>Pre-booking order.</strong> You have reserved an upcoming weave.
+        ${prebookingDispatch ? `Expected dispatch: <strong>${prebookingDispatch}</strong>.` : 'We will share the dispatch timeline shortly.'}
+        We will email you the moment it ships.
+      </div>`
+    : ''
+
   const htmlContent = wrapInEmailTemplate(
     `
-    <div style="font-size: 16px; color: #300D14; font-weight: bold; margin-bottom: 6px;">Thank you for your order! 🎉</div>
+    <div style="font-size: 16px; color: #300D14; font-weight: bold; margin-bottom: 6px;">${isPrebookingOrder ? 'Your pre-booking is confirmed! 🎉' : 'Thank you for your order! 🎉'}</div>
     <div style="font-size: 14px; line-height: 1.7; color: #555555; margin-bottom: 24px;">
       Your order <strong style="color: #6B1A2A;">${orderNumber}</strong> has been confirmed successfully.
       We'll notify you once it's dispatched.
     </div>
+    ${prebookingBlock}
 
     <div style="border: 1px solid #e8dcc4; border-radius: 8px; overflow: hidden; margin-bottom: 20px;">
       <div style="background-color: #fcf4f5; padding: 12px 16px; font-size: 12px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.12em; color: #6B1A2A;">Order Summary — ${orderNumber}</div>
@@ -664,43 +703,198 @@ export async function sendOrderConfirmationEmail(
     console.log(`[Email] Order confirmation sent to ${to} for ${orderNumber}`)
   } catch (err) {
     console.error(`[Email] Failed to send order confirmation to ${to}:`, err)
+    throw err
   }
 }
 
 // ─── Admin Order Notification ────────────────────────────
 
+const PLACEHOLDER_ADMIN_EMAILS = new Set(['admin@a1tex.com', 'admin@example.com'])
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+function isUsableEmail(value: unknown): value is string {
+  if (typeof value !== 'string') return false
+  const v = value.trim().toLowerCase()
+  return EMAIL_RE.test(v) && !PLACEHOLDER_ADMIN_EMAILS.has(v)
+}
+
+/**
+ * Where new-order notifications are delivered.
+ * Priority: ORDER_NOTIFY_EMAIL (comma-separated) → company email from Settings → EMAIL_USER (the SMTP sender).
+ * ADMIN_EMAIL is the panel login and is often a placeholder, so it is only used as a last resort.
+ */
+export async function resolveOrderNotificationRecipients(company?: { email?: string } | null): Promise<string[]> {
+  const out: string[] = []
+  const push = (v: unknown) => {
+    if (!isUsableEmail(v)) return
+    const e = v.trim().toLowerCase()
+    if (!out.includes(e)) out.push(e)
+  }
+
+  for (const part of String(env.ORDER_NOTIFY_EMAIL || '').split(/[,;\s]+/)) push(part)
+  if (out.length > 0) return out
+
+  const c = company ?? await getCompanyInfo().catch(() => null)
+  push(c?.email)
+  if (out.length > 0) return out
+
+  push(env.EMAIL_USER)
+  if (out.length > 0) return out
+
+  if (typeof env.ADMIN_EMAIL === 'string' && EMAIL_RE.test(env.ADMIN_EMAIL)) out.push(env.ADMIN_EMAIL.toLowerCase())
+  return out
+}
+
+function money(n: unknown): string {
+  return `₹${Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+}
+
+function escapeHtml(v: unknown): string {
+  const map: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
+  return String(v ?? '').replace(/[&<>"']/g, ch => map[ch])
+}
+
+/**
+ * Sends the "new order received" mail to the shop owner.
+ * `to` is optional: when omitted (or unusable) the recipients are resolved via resolveOrderNotificationRecipients().
+ */
 export async function sendAdminOrderNotification(
-  to: string,
+  to: string | string[] | undefined | null,
   order: Record<string, unknown>,
   company?: { name: string; email: string },
 ): Promise<void> {
-  if (!env.EMAIL_USER || !env.EMAIL_PASS) return
+  if (!env.EMAIL_USER || !env.EMAIL_PASS) {
+    console.warn('[Email] EMAIL_USER / EMAIL_PASS not set — admin order notification skipped')
+    return
+  }
 
   const c = company || await getCompanyInfo()
   const orderNumber = String(order.orderNumber || '')
 
+  const explicit = (Array.isArray(to) ? to : String(to || '').split(/[,;\s]+/)).filter(isUsableEmail)
+  const recipients = explicit.length > 0 ? explicit : await resolveOrderNotificationRecipients(c)
+  if (recipients.length === 0) {
+    console.error(`[Email] No usable recipient for admin order notification (${orderNumber}). Set ORDER_NOTIFY_EMAIL in .env`)
+    return
+  }
+
+  const items = (order.items as Array<Record<string, unknown>>) || []
+  const addr = (order.shippingAddress || {}) as Record<string, unknown>
+  const cust = (order.Customer || {}) as Record<string, unknown>
+  const customerName = String(
+    order.customerName
+    || [addr.firstName, addr.lastName].filter(Boolean).join(' ')
+    || cust.name
+    || 'Guest',
+  )
+  const customerEmail = String(order.customerEmail || cust.email || addr.email || '').trim()
+  const customerPhone = String(addr.phone || cust.phone || order.customerPhone || '').trim()
+  const paymentMethod = String(order.paymentMethod || '').toUpperCase() || 'N/A'
+  const paymentStatus = String(order.paymentStatus || 'pending').toUpperCase()
+  const placedAt = new Date((order.createdAt as string) || Date.now()).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })
+  const panelUrl = (env.ADMIN_PANEL_URL || '').replace(/\/$/, '') + '/orders'
+  const adminMeta = (order.metadata || {}) as Record<string, unknown>
+  const isPrebookingOrder = Boolean(adminMeta.prebooking)
+  const adminDispatchDateLabel = adminMeta.prebookingDispatchDate
+    ? new Date(String(adminMeta.prebookingDispatchDate)).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })
+    : ''
+  const adminDispatchDays = Number(adminMeta.prebookingDispatchDays || 0)
+  const prebookingDispatch = adminDispatchDays > 0
+    ? `within ${adminDispatchDays} day${adminDispatchDays === 1 ? '' : 's'}${adminDispatchDateLabel ? ` (by ${adminDispatchDateLabel})` : ''}`
+    : adminDispatchDateLabel
+
+  const td = 'padding:8px 6px;border-bottom:1px solid #f0e8d8;font-size:13px;'
+  const itemRows = items.length > 0
+    ? items.map(it => {
+        const qty = Number(it.quantity || 1)
+        const unit = Number(it.unitPrice || it.price || 0)
+        const line = Number(it.total || qty * unit)
+        const variant = [it.color, it.size, it.variantLabel].filter(Boolean).map(escapeHtml).join(' / ')
+        return '<tr>'
+          + '<td style="' + td + '">' + escapeHtml(it.name) + (variant ? '<div style="font-size:11px;color:#888;">' + variant + '</div>' : '') + '</td>'
+          + '<td style="' + td + 'text-align:center;">' + qty + '</td>'
+          + '<td style="' + td + 'text-align:right;">' + money(unit) + '</td>'
+          + '<td style="' + td + 'text-align:right;font-weight:bold;">' + money(line) + '</td>'
+          + '</tr>'
+      }).join('')
+    : '<tr><td colspan="4" style="padding:10px;text-align:center;color:#888;">Item details not available — open the admin panel.</td></tr>'
+
+  const addressLines = [
+    customerName,
+    [addr.line1, addr.address1, addr.address].filter(Boolean).join(', '),
+    [addr.line2, addr.address2, addr.landmark].filter(Boolean).join(', '),
+    [addr.city, addr.state, addr.pincode || addr.postalCode || addr.zip].filter(Boolean).join(', '),
+    customerPhone ? '📞 ' + customerPhone : '',
+    customerEmail ? '✉ ' + customerEmail : '',
+  ].filter(Boolean).map(escapeHtml)
+
+  const summaryRow = (label: string, value: string, bold = false) =>
+    '<tr><td style="padding:4px 0;color:#666;font-size:13px;">' + label + '</td>'
+    + '<td style="padding:4px 0;text-align:right;font-size:13px;' + (bold ? 'font-weight:bold;color:#6B1A2A;' : '') + '">' + value + '</td></tr>'
+
+  const th = 'padding:8px 6px;font-size:11px;text-transform:uppercase;color:#6B1A2A;'
+  const discount = Number(order.discount || 0)
+  const html = wrapInEmailTemplate([
+    '<div style="font-size:12px;letter-spacing:0.15em;text-transform:uppercase;color:#C29B57;font-weight:bold;">New Order Received</div>',
+    '<h2 style="margin:6px 0 4px;color:#2a0a10;font-family:Georgia,serif;">' + escapeHtml(orderNumber) + '</h2>',
+    '<div style="font-size:12px;color:#888;margin-bottom:18px;">Placed on ' + escapeHtml(placedAt) + '</div>',
+    isPrebookingOrder
+      ? '<div style="margin:0 0 16px;padding:10px 14px;background:#fff8e6;border:1px solid #f0d9a6;border-radius:8px;font-size:13px;color:#6b4e00;"><strong>PRE-BOOKING ORDER</strong>'
+        + (prebookingDispatch ? ' · Expected dispatch ' + escapeHtml(prebookingDispatch) : ' · Dispatch days not set')
+        + (Array.isArray(adminMeta.prebookingItems) ? '<div style="margin-top:4px;font-size:12px;">' + (adminMeta.prebookingItems as string[]).map(escapeHtml).join(', ') + '</div>' : '')
+        + '</div>'
+      : '',
+    '<table style="width:100%;border-collapse:collapse;margin-bottom:16px;">',
+    '<tr><td style="padding:6px 0;font-size:13px;color:#666;">Payment</td><td style="padding:6px 0;font-size:13px;text-align:right;"><strong>' + escapeHtml(paymentMethod) + '</strong> · ' + escapeHtml(paymentStatus) + '</td></tr>',
+    '<tr><td style="padding:6px 0;font-size:13px;color:#666;">Customer</td><td style="padding:6px 0;font-size:13px;text-align:right;">' + escapeHtml(customerName) + (customerEmail ? ' &lt;' + escapeHtml(customerEmail) + '&gt;' : '') + '</td></tr>',
+    '</table>',
+    '<table style="width:100%;border-collapse:collapse;">',
+    '<thead><tr style="background:#faf7f2;">',
+    '<th style="' + th + 'text-align:left;">Item</th><th style="' + th + 'text-align:center;">Qty</th><th style="' + th + 'text-align:right;">Price</th><th style="' + th + 'text-align:right;">Total</th>',
+    '</tr></thead><tbody>' + itemRows + '</tbody></table>',
+    '<table style="width:100%;border-collapse:collapse;margin-top:14px;">',
+    summaryRow('Subtotal', money(order.subtotal)),
+    discount > 0 ? summaryRow('Discount' + (order.couponCode ? ' (' + escapeHtml(order.couponCode) + ')' : ''), '- ' + money(discount)) : '',
+    summaryRow('Shipping', money(order.shippingCost ?? order.shippingFee ?? order.shipping)),
+    summaryRow('Grand Total', money(order.grandTotal), true),
+    '</table>',
+    '<div style="margin-top:20px;padding:14px 16px;background:#faf7f2;border:1px solid #e8dcc4;border-radius:8px;">',
+    '<div style="font-size:11px;font-weight:bold;text-transform:uppercase;letter-spacing:0.1em;color:#6B1A2A;margin-bottom:6px;">Ship To</div>',
+    '<div style="font-size:13px;line-height:1.6;color:#444;">' + addressLines.join('<br/>') + '</div>',
+    '</div>',
+    '<div style="text-align:center;margin-top:24px;">',
+    '<a href="' + panelUrl + '" style="display:inline-block;background:#6B1A2A;color:#fff;text-decoration:none;padding:10px 22px;border-radius:6px;font-size:13px;font-weight:bold;">Open in Admin Panel</a>',
+    '</div>',
+  ].join('\n'), 'New order ' + orderNumber, resolveLogoUrl(c), c.name)
+
+  const text = [
+    'New order received!',
+    '',
+    'Order Number: ' + orderNumber,
+    'Placed: ' + placedAt,
+    'Customer: ' + customerName + (customerEmail ? ' <' + customerEmail + '>' : '') + (customerPhone ? ' ' + customerPhone : ''),
+    'Payment: ' + paymentMethod + ' (' + paymentStatus + ')',
+    '',
+    ...items.map(it => '- ' + String(it.name || '') + ' x' + Number(it.quantity || 1) + ' = ' + money(it.total || Number(it.quantity || 1) * Number(it.unitPrice || it.price || 0))),
+    '',
+    'Grand Total: ' + money(order.grandTotal),
+    '',
+    'Open admin panel: ' + panelUrl,
+  ].join('\n')
+
   try {
-    await transporter.sendMail({
+    const info = await transporter.sendMail({
       from: emailFrom(c.name),
-      to,
-      subject: `[Admin] New Order — ${orderNumber}`,
-      text: [
-        `New order received!`,
-        ``,
-        `Order Number: ${orderNumber}`,
-        `Total: ₹${Number(order.grandTotal || 0).toLocaleString('en-IN')}`,
-        `Payment: ${String(order.paymentStatus || 'Pending').toUpperCase()}`,
-        `Customer: ${String(order.customerEmail || 'Guest')}`,
-        ``,
-        `Login to admin panel to view details.`,
-        ``,
-        `Regards,`,
-        `${c.name}`,
-      ].join('\n'),
+      to: recipients.join(', '),
+      ...(customerEmail ? { replyTo: customerEmail } : {}),
+      subject: (isPrebookingOrder ? '[Pre-Booking Order] ' : '[New Order] ') + orderNumber + ' · ' + money(order.grandTotal) + ' · ' + paymentMethod,
+      text,
+      html,
     })
-    console.log(`[Email] Admin notification sent for ${orderNumber}`)
+    console.log('[Email] Admin order notification for ' + orderNumber + ' sent to ' + recipients.join(', ') + ' (' + info.messageId + ')')
   } catch (err) {
-    console.error(`[Email] Failed to send admin notification for ${orderNumber}:`, err)
+    console.error('[Email] Failed to send admin order notification for ' + orderNumber + ' to ' + recipients.join(', ') + ':', err)
+    throw err
   }
 }
 
@@ -725,7 +919,7 @@ export async function sendPriceDropEmail(
 
   const company = await getCompanyInfo()
   const frontendUrl = env.FRONTEND_URL || 'http://localhost:3000'
-  const productUrl = productInfo.slug ? `${frontendUrl}/product/${productInfo.slug}` : frontendUrl
+  const productUrl = productInfo.slug ? `${frontendUrl}/products/${productInfo.slug}` : frontendUrl
   const savings = (productInfo.oldPrice - productInfo.newPrice).toLocaleString('en-IN')
 
   const logoUrl = resolveLogoUrl(company)
@@ -851,7 +1045,7 @@ export async function sendCampaignEmail(
   const logoUrl = resolveLogoUrl(company)
 
   const productsHtml = campaign.products.map(p => {
-    const productUrl = p.slug ? `${frontendUrl}/product/${p.slug}` : frontendUrl
+    const productUrl = p.slug ? `${frontendUrl}/products/${p.slug}` : frontendUrl
     const discountBadge = p.discountPercent
       ? `<div style="margin:12px auto 0;display:inline-block;background:linear-gradient(135deg,#C29B57,#e8c97a);color:#4A0F1C;padding:4px 14px;border-radius:20px;font-size:12px;font-weight:800;letter-spacing:1px;">${p.discountPercent}% OFF</div>`
       : ''

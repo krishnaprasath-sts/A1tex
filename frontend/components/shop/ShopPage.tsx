@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Check, ChevronDown, Heart, Loader2, Search, ShoppingBag, SlidersHorizontal, X } from 'lucide-react'
-import { fetchProducts } from '@/lib/api/storefront'
-import { resolveImageUrl } from '@/lib/api/client'
+import { fetchProducts, productsPath } from '@/lib/api/storefront'
+import { imageSrcSet, resolveImageUrl, sizedImageUrl } from '@/lib/api/client'
 import { getDiscount } from '@/lib/api/mappers'
 import type { StorefrontProduct } from '@/lib/api/types'
 import { useCart } from '@/components/cart/CartContext'
@@ -108,6 +108,11 @@ function formatShopPrice(value: number) {
   return `₹${value.toLocaleString('en-IN')}`
 }
 
+function formatDispatchDays(days?: number | null): string {
+  if (days == null || !Number.isFinite(days) || days <= 0) return ''
+  return `${days} day${days === 1 ? '' : 's'}`
+}
+
 /* ── Product Card ──────────────────────── */
 function ShopCatalogCard({
   product,
@@ -123,18 +128,22 @@ function ShopCatalogCard({
   const slug = product.slug || product.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')
   const href = `/products/${slug}`
   const disc = getDiscount(product.price, product.originalPrice)
-  const badge = product.isNew ? 'New' : disc ? `${disc}% OFF` : null
-  const isOutOfStock = !!(product.stockQty != null && product.stockQty <= 0)
-  const displayImage = resolveImageUrl(product.imageUrl || product.image)
+  const isPrebooking = Boolean(product.isPrebooking)
+  const badge = isPrebooking ? 'Pre-Book' : product.isNew ? 'New' : disc ? `${disc}% OFF` : null
+  const isOutOfStock = !isPrebooking && !!(product.stockQty != null && product.stockQty <= 0)
+  const photo = product.imageUrl || product.image
+  const displayImage = sizedImageUrl(photo, 640)
 
   return (
     <article className="group relative flex min-w-0 flex-col border border-[var(--burgundy)] bg-[#fffaf0] shadow-[0_12px_30px_rgba(82,0,1,0.07)] transition-shadow duration-300 hover:shadow-[0_20px_42px_rgba(82,0,1,0.13)]">
       <div className="pointer-events-none absolute inset-[5px] z-10 border border-[rgba(201,168,76,0.48)]" />
 
       <div className="relative aspect-[3/4] overflow-hidden bg-[var(--ivory-dark)]">
-        <Link href={href} prefetch={true} className="block h-full w-full no-underline">
+        <Link href={href} prefetch={false} className="block h-full w-full no-underline">
           <img
             src={displayImage}
+            srcSet={imageSrcSet(photo, [320, 480, 640, 800])}
+            sizes="(min-width: 1280px) 25vw, (min-width: 1024px) 33vw, 50vw"
             alt={product.name}
             loading="lazy"
             decoding="async"
@@ -179,6 +188,11 @@ function ShopCatalogCard({
         <h3 className="truncate text-[13px] md:text-[17px] font-semibold leading-tight text-[var(--burgundy-dark)]" style={{ fontFamily: 'DM Sans, sans-serif' }}>
           {product.name}
         </h3>
+        {isPrebooking && (
+          <p className="mt-1 text-[9px] md:text-[10px] font-semibold uppercase tracking-[0.12em] text-amber-700">
+            {formatDispatchDays(product.prebookingDispatchDays) ? `Dispatch within ${formatDispatchDays(product.prebookingDispatchDays)}` : 'Reserve now · dispatch timeline soon'}
+          </p>
+        )}
 
         <div className="mt-3 md:mt-4 flex flex-col md:flex-row md:items-end justify-between gap-2 md:gap-3">
           <div className="min-w-0">
@@ -206,10 +220,10 @@ function ShopCatalogCard({
         <div className="mt-3 md:mt-4 grid grid-cols-[1fr_32px] md:grid-cols-1 gap-1.5 md:gap-0">
           <Link
             href={href}
-            prefetch={true}
+            prefetch={false}
             className="inline-flex items-center justify-center border border-[var(--burgundy)] bg-[var(--burgundy)] px-2 py-2 md:px-3 md:py-2.5 text-[9px] md:text-[10px] font-bold uppercase tracking-[0.12em] md:tracking-[0.18em] text-[var(--ivory)] no-underline transition-colors hover:bg-transparent hover:text-[var(--burgundy)] text-center leading-tight"
           >
-            View Details
+            {isPrebooking ? 'Reserve Saree' : 'View Details'}
           </Link>
           <button
             type="button"
@@ -241,7 +255,14 @@ export type ShopPageProps = {
   initialGender?: string
   initialQuery?: string
   saleOnly?: boolean
+  prebookingOnly?: boolean
   backgroundImage?: string
+  /**
+   * The product list for the starting filters, already fetched on the server. With it the products
+   * are in the page's HTML and the first fetch in the browser is skipped; without it the page loads
+   * them in the browser.
+   */
+  initialProducts?: StorefrontProduct[]
 }
 
 export default function ShopPage({
@@ -254,7 +275,9 @@ export default function ShopPage({
   initialGender,
   initialQuery = '',
   saleOnly = false,
+  prebookingOnly = false,
   backgroundImage,
+  initialProducts,
 }: ShopPageProps) {
   const [query, setQuery] = useState(initialQuery)
   const [priceRange, setPriceRange] = useState<PriceRange>('All')
@@ -274,9 +297,36 @@ export default function ShopPage({
   const [displayTitle, setDisplayTitle] = useState(title)
 
   // API state
-  const [products, setProducts] = useState<StorefrontProduct[]>([])
-  const [loading, setLoading] = useState(true)
+  const [products, setProducts] = useState<StorefrontProduct[]>(initialProducts ?? [])
+  const [loading, setLoading] = useState(!initialProducts)
   const [apiError, setApiError] = useState(false)
+  const latestLoad = useRef(0)
+
+  // Which product list the filters ask for right now. This mirrors what loadProducts sends: a
+  // section wins over a gender, a gender over a category.
+  const listPathFor = (filters: { section?: string; gender?: string; categoryOn: boolean; categoryId?: number; category: string; search: string }) => {
+    const byCategory = filters.categoryOn && !filters.section && !filters.gender
+    return productsPath({
+      section: filters.section,
+      gender: filters.gender,
+      categoryId: byCategory ? filters.categoryId : undefined,
+      category: byCategory && !filters.categoryId && filters.category !== 'All' ? filters.category : undefined,
+      search: filters.search.trim() || undefined,
+      prebooking: prebookingOnly || undefined,
+    })
+  }
+  const currentListPath = listPathFor({
+    section: filterSection, gender: filterGender, categoryOn: filterCategoryEnabled,
+    categoryId: filterCategoryId, category: filterCategory, search: query,
+  })
+  // The list the server already fetched for this page (the one in `initialProducts`), if it did.
+  const serverListPath = initialProducts
+    ? listPathFor({
+        section: initialSection, gender: initialGender,
+        categoryOn: !!initialCategoryId || (initialCategory !== 'All' && initialCategory !== ''),
+        categoryId: initialCategoryId, category: initialCategory, search: initialQuery,
+      })
+    : null
 
   const sizeOptions = useMemo(() => {
     const sizes = new Set<string>()
@@ -304,6 +354,8 @@ export default function ShopPage({
     category?: string
     search?: string
   }) => {
+    // Only the newest request may fill the list: an older one that answers late is ignored.
+    const request = ++latestLoad.current
     setLoading(true)
     setApiError(false)
     try {
@@ -323,17 +375,29 @@ export default function ShopPage({
         categoryId: activeCategoryId,
         category: activeCategory,
         search: activeSearch,
+        prebooking: prebookingOnly || undefined,
       })
-      setProducts(data)
+      if (request === latestLoad.current) setProducts(data)
     } catch {
-      setApiError(true)
-      setProducts([])
+      if (request === latestLoad.current) {
+        setApiError(true)
+        setProducts([])
+      }
     } finally {
-      setLoading(false)
+      if (request === latestLoad.current) setLoading(false)
     }
   }, [filterCategory, filterCategoryId, filterCategoryEnabled, filterSection, filterGender, query])
 
   useEffect(() => {
+    // The filters ask for exactly the list the server sent with the page (on first load, and again
+    // whenever the shopper returns to the starting filters): use it instead of fetching it again.
+    if (initialProducts && serverListPath === currentListPath) {
+      latestLoad.current++ // a fetch still on its way must not replace this list
+      setProducts(initialProducts)
+      setApiError(false)
+      setLoading(false)
+      return
+    }
     loadProducts()
   }, [loadProducts])
 
@@ -371,10 +435,13 @@ export default function ShopPage({
       // Sale filter
       const matchesSale = !isSaleOnly || Boolean(product.originalPrice)
 
+      // Pre-booking page shows only reservable items
+      const matchesPrebooking = !prebookingOnly || Boolean(product.isPrebooking)
+
       // Size filter
       const matchesSize = sizeFilter === 'All' || (product.variants || []).some(v => v.size === sizeFilter)
 
-      return matchesQuery && matchesPrice && matchesSale && matchesSize
+      return matchesQuery && matchesPrice && matchesSale && matchesSize && matchesPrebooking
     })
 
     return [...filtered].sort((a, b) => {
@@ -515,10 +582,11 @@ export default function ShopPage({
       size: variant?.size,
       variantId: variant?.id,
       variantLabel: variant?.label,
-      stock: variant?.stockQty ?? product.stockQty,
+      stock: product.isPrebooking ? undefined : (variant?.stockQty ?? product.stockQty),
+      isPrebooking: Boolean(product.isPrebooking),
     })
     cart.setDrawerOpen(true)
-    setToast(`${product.name} added to cart`)
+    setToast(`${product.name} ${product.isPrebooking ? 'reserved in cart' : 'added to cart'}`)
     window.setTimeout(() => setToast(''), 2200)
   }
 

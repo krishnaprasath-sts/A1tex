@@ -15,10 +15,10 @@ import {
   X,
 } from 'lucide-react'
 import { createReview, deleteReview, listResource, listReviews, moderateReview } from '../services/api'
+import Pagination, { PageSizeSelect, usePageSize } from '../components/Pagination'
 import { displayValue } from './ResourceShared'
 import { resolveImageUrl } from '../services/api'
 
-const ITEMS_PER_PAGE = 20
 
 const statusTabs = [
   { key: '', label: 'All' },
@@ -49,6 +49,7 @@ function StarRating({ rating }: { rating: number }) {
 export default function ReviewsPage() {
   const queryClient = useQueryClient()
   const [currentPage, setCurrentPage] = useState(1)
+  const [pageSize, setPageSize] = usePageSize('reviews')
   const [search, setSearch] = useState('')
   const [searchInput, setSearchInput] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
@@ -75,13 +76,12 @@ export default function ReviewsPage() {
   })
 
   const { data, isLoading, refetch } = useQuery({
-    queryKey: ['reviews', currentPage, search, statusFilter],
-    queryFn: () => listReviews(currentPage, ITEMS_PER_PAGE, { search, status: statusFilter || undefined }),
+    queryKey: ['reviews', currentPage, pageSize, search, statusFilter],
+    queryFn: () => listReviews(currentPage, pageSize, { search, status: statusFilter || undefined }),
   })
 
   const items = data?.items || []
   const totalItems = data?.total ?? items.length
-  const totalPages = data?.totalPages ?? Math.max(1, Math.ceil(totalItems / ITEMS_PER_PAGE))
 
   const moderateMut = useMutation({
     mutationFn: (args: { id: number | string; action: 'approve' | 'reject' }) =>
@@ -133,21 +133,21 @@ export default function ReviewsPage() {
 
   return (
     <div className="space-y-6">
-      <section className="admin-card rounded-lg p-6">
+      <section>
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-[var(--burgundy)]">
+            <p className="text-[12.5px] text-[var(--muted)]">
               Moderation
             </p>
-            <h1 className="mt-2 flex items-center gap-3 font-display text-3xl font-semibold text-[var(--gold)] md:text-4xl">
-              <MessageSquare className="h-7 w-7 md:h-8 md:w-8" />
+            <h1 className="flex items-center gap-2.5 text-[22px] font-bold tracking-[-0.02em] text-[var(--text)]">
+              <MessageSquare className="h-6 w-6 text-[var(--burgundy)]" />
               Reviews
             </h1>
           </div>
           <button
             type="button"
             onClick={() => { setIsAddModalOpen(true); setAddError('') }}
-            className="inline-flex items-center gap-2 rounded-lg bg-[var(--burgundy)] px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:opacity-90 cursor-pointer"
+            className="inline-flex items-center gap-2 rounded-full bg-[var(--burgundy)] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:opacity-90 cursor-pointer"
           >
             <Plus className="h-4 w-4" />
             Add Review
@@ -173,7 +173,7 @@ export default function ReviewsPage() {
                 key={tab.key}
                 type="button"
                 onClick={() => handleStatusFilter(tab.key)}
-                className={`rounded-md px-4 py-2 text-sm font-bold transition-colors ${
+                className={`rounded-full px-4 py-2 text-sm font-semibold transition-colors ${
                   statusFilter === tab.key
                     ? 'bg-[var(--burgundy-soft)] text-[var(--burgundy)] shadow-sm'
                     : 'text-[var(--muted)] hover:bg-[var(--panel-strong)] hover:text-[var(--text)]'
@@ -195,7 +195,7 @@ export default function ReviewsPage() {
             <button
               type="button"
               onClick={handleSearch}
-              className="inline-flex items-center gap-2 rounded bg-[var(--gold)] px-4 py-2 text-sm font-bold text-white transition-colors hover:opacity-90"
+              className="inline-flex items-center gap-2 rounded-full bg-[var(--burgundy)] px-4 py-2 text-sm font-semibold text-white transition-colors hover:opacity-90"
             >
               <Search className="h-4 w-4" />
               Search
@@ -206,17 +206,9 @@ export default function ReviewsPage() {
 
       {/* Table */}
       <section className="admin-card overflow-hidden rounded-lg">
-        {!isLoading && items.length > 0 ? (
+        {(isLoading || items.length > 0) ? (
           <div className="flex items-center justify-between border-b border-[var(--line)] px-5 py-3">
-            <p className="text-[14.5px] font-semibold text-[var(--muted)]">
-              Showing{' '}
-              <span className="text-[var(--text)]">{Math.min((currentPage - 1) * ITEMS_PER_PAGE + 1, totalItems)}</span>
-              {' '}to{' '}
-              <span className="text-[var(--text)]">{Math.min(currentPage * ITEMS_PER_PAGE, totalItems)}</span>
-              {' '}of{' '}
-              <span className="text-[var(--text)]">{totalItems}</span>{' '}
-              {totalItems === 1 ? 'review' : 'reviews'}
-            </p>
+            <PageSizeSelect pageSize={pageSize} onPageSizeChange={setPageSize} onPageChange={setCurrentPage} />
           </div>
         ) : null}
 
@@ -237,7 +229,7 @@ export default function ReviewsPage() {
             </thead>
             <tbody>
               {items.map((item: any, idx: number) => {
-                const serialNo = (currentPage - 1) * ITEMS_PER_PAGE + idx + 1
+                const serialNo = (currentPage - 1) * pageSize + idx + 1
                 const product = item.Product || {}
                 const customer = item.Customer || {}
                 const isPending = item.status === 'pending'
@@ -326,7 +318,7 @@ export default function ReviewsPage() {
                               type="button"
                               onClick={() => moderateMut.mutate({ id: item.id, action: 'approve' })}
                               disabled={moderateMut.isPending}
-                              className="rounded border border-green-200 p-1.5 text-green-700 transition-colors hover:bg-green-50 disabled:opacity-50"
+                              className="rounded-lg border border-green-200 p-1.5 text-green-700 transition-colors hover:bg-green-50 disabled:opacity-50"
                               title="Approve"
                             >
                               {moderateMut.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <ThumbsUp className="h-4 w-4" />}
@@ -335,7 +327,7 @@ export default function ReviewsPage() {
                               type="button"
                               onClick={() => moderateMut.mutate({ id: item.id, action: 'reject' })}
                               disabled={moderateMut.isPending}
-                              className="rounded border border-red-200 p-1.5 text-red-700 transition-colors hover:bg-red-50 disabled:opacity-50"
+                              className="rounded-lg border border-red-200 p-1.5 text-red-700 transition-colors hover:bg-red-50 disabled:opacity-50"
                               title="Reject"
                             >
                               <ThumbsDown className="h-4 w-4" />
@@ -346,7 +338,7 @@ export default function ReviewsPage() {
                           type="button"
                           onClick={() => setConfirmDelete(item)}
                           disabled={deleteMut.isPending}
-                          className="rounded border border-red-200 p-1.5 text-red-700 transition-colors hover:bg-red-50 disabled:opacity-50"
+                          className="rounded-lg border border-red-200 p-1.5 text-red-700 transition-colors hover:bg-red-50 disabled:opacity-50"
                           title="Delete"
                         >
                           {deleteMut.isPending && confirmDelete?.id === item.id ? (
@@ -377,30 +369,8 @@ export default function ReviewsPage() {
           </table>
         </div>
 
-        {!isLoading && totalPages > 1 ? (
-          <div className="flex items-center justify-between border-t border-[var(--line)] px-5 py-3.5">
-            <p className="text-[13.5px] font-semibold text-[var(--muted)]">
-              Page {currentPage} of {totalPages}
-            </p>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                disabled={currentPage === 1}
-                className="inline-flex items-center gap-1 rounded border border-[var(--line)] px-3 py-1.5 text-[13px] font-bold text-[var(--gold)] transition-colors hover:bg-[var(--burgundy-soft)] disabled:opacity-50"
-              >
-                <ChevronLeft className="h-4 w-4" /> Prev
-              </button>
-              <button
-                type="button"
-                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                disabled={currentPage === totalPages}
-                className="inline-flex items-center gap-1 rounded border border-[var(--line)] px-3 py-1.5 text-[13px] font-bold text-[var(--gold)] transition-colors hover:bg-[var(--burgundy-soft)] disabled:opacity-50"
-              >
-                Next <ChevronRight className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
+        {!isLoading && totalItems > 0 ? (
+          <Pagination page={currentPage} pageSize={pageSize} total={totalItems} onPageChange={setCurrentPage} />
         ) : null}
 
         {isLoading ? (
@@ -471,7 +441,7 @@ export default function ReviewsPage() {
       {/* Delete Confirmation */}
       {confirmDelete ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-          <div className="mx-4 w-full max-w-md rounded-lg border border-[var(--line)] bg-[var(--panel)] p-6 shadow-2xl">
+          <div className="mx-4 w-full max-w-md rounded-[18px] border border-[var(--line)] bg-[var(--panel)] p-6 shadow-2xl">
             <div className="flex items-start gap-4">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-600">
                 <AlertTriangle className="h-5 w-5" />
@@ -494,7 +464,7 @@ export default function ReviewsPage() {
                 type="button"
                 onClick={() => setConfirmDelete(null)}
                 disabled={deleteMut.isPending}
-                className="rounded border border-[var(--line)] px-4 py-2 text-sm font-bold text-[var(--burgundy)] transition-colors hover:bg-[var(--gold-soft)] disabled:opacity-50"
+                className="rounded-full border border-[var(--line)] px-4 py-2 text-sm font-semibold text-[var(--burgundy)] transition-colors hover:bg-[var(--gold-soft)] disabled:opacity-50"
               >
                 Cancel
               </button>
@@ -502,7 +472,7 @@ export default function ReviewsPage() {
                 type="button"
                 onClick={() => deleteMut.mutate(confirmDelete.id as number)}
                 disabled={deleteMut.isPending}
-                className="flex items-center gap-2 rounded bg-red-600 px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-red-700 disabled:opacity-50"
+                className="flex items-center gap-2 rounded-full bg-red-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-red-700 disabled:opacity-50"
               >
                 {deleteMut.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                 {deleteMut.isPending ? 'Deleting…' : 'Yes, Delete'}
@@ -515,7 +485,7 @@ export default function ReviewsPage() {
       {/* Add Review Modal */}
       {isAddModalOpen ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-          <div className="w-full max-w-lg rounded-xl border border-[var(--line)] bg-[var(--panel)] p-6 shadow-2xl overflow-y-auto max-h-[90vh]">
+          <div className="w-full max-w-lg rounded-[18px] border border-[var(--line)] bg-[var(--panel)] p-6 shadow-2xl overflow-y-auto max-h-[90vh]">
             <div className="flex items-center justify-between border-b border-[var(--line)] pb-3 mb-4">
               <h3 className="text-lg font-bold text-[var(--burgundy)]">Add New Review</h3>
               <button
@@ -554,7 +524,7 @@ export default function ReviewsPage() {
               className="space-y-4"
             >
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-[var(--muted)] mb-1">
+                <label className="block text-[12.5px] font-semibold text-[var(--text)] mb-1">
                   Product *
                 </label>
                 <select
@@ -573,7 +543,7 @@ export default function ReviewsPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-[var(--muted)] mb-1">
+                <label className="block text-[12.5px] font-semibold text-[var(--text)] mb-1">
                   Customer Name
                 </label>
                 <input
@@ -586,7 +556,7 @@ export default function ReviewsPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-[var(--muted)] mb-1">
+                <label className="block text-[12.5px] font-semibold text-[var(--text)] mb-1">
                   Rating *
                 </label>
                 <div className="flex gap-2 items-center">
@@ -609,7 +579,7 @@ export default function ReviewsPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-[var(--muted)] mb-1">
+                <label className="block text-[12.5px] font-semibold text-[var(--text)] mb-1">
                   Subject / Headline
                 </label>
                 <input
@@ -622,7 +592,7 @@ export default function ReviewsPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-[var(--muted)] mb-1">
+                <label className="block text-[12.5px] font-semibold text-[var(--text)] mb-1">
                   Review Text
                 </label>
                 <textarea
@@ -636,7 +606,7 @@ export default function ReviewsPage() {
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-[var(--muted)] mb-1">
+                  <label className="block text-[12.5px] font-semibold text-[var(--text)] mb-1">
                     Status
                   </label>
                   <select
@@ -649,7 +619,7 @@ export default function ReviewsPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-[var(--muted)] mb-1">
+                  <label className="block text-[12.5px] font-semibold text-[var(--text)] mb-1">
                     Verified Buyer
                   </label>
                   <label className="flex items-center gap-2 mt-2 text-xs font-semibold text-[var(--text)] cursor-pointer">
@@ -668,14 +638,14 @@ export default function ReviewsPage() {
                 <button
                   type="button"
                   onClick={() => setIsAddModalOpen(false)}
-                  className="rounded-lg border border-[var(--line)] px-4 py-2 text-sm font-bold text-[var(--muted)] hover:bg-[var(--line)] cursor-pointer"
+                  className="rounded-full border border-[var(--line)] px-4 py-2 text-sm font-semibold text-[var(--muted)] hover:bg-[var(--line)] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={createMut.isPending}
-                  className="inline-flex items-center gap-2 rounded-lg bg-[var(--burgundy)] px-5 py-2 text-sm font-bold text-white transition hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                  className="inline-flex items-center gap-2 rounded-full bg-[var(--burgundy)] px-5 py-2 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50 cursor-pointer"
                 >
                   {createMut.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                   {createMut.isPending ? 'Saving...' : 'Save Review'}

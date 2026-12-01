@@ -222,17 +222,17 @@ export default function RolesPage() {
   const isMutating = createMut.isPending || updateMut.isPending
 
   return (
-    <div className="min-h-screen bg-[var(--bg)] p-6">
+    <div>
       <div className="mx-auto max-w-4xl">
         {/* Header */}
         <div className="mb-6 flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-[var(--charcoal)]">Roles & Permissions</h1>
+            <h1 className="text-[22px] font-bold tracking-[-0.02em] text-[var(--text)]">Roles & Permissions</h1>
             <p className="mt-1 text-sm text-[var(--muted)]">Super Admin cannot be changed. Manager and Employee permissions can be customized.</p>
           </div>
           <button
             onClick={openCreate}
-            className="flex items-center gap-2 rounded-lg bg-[var(--burgundy)] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[var(--burgundy-dark)]"
+            className="flex items-center gap-2 rounded-full bg-[var(--burgundy)] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[var(--burgundy-dark)]"
           >
             <Plus className="h-4 w-4" />
             Create Role
@@ -343,7 +343,7 @@ export default function RolesPage() {
                 <button type="button" onClick={closeModal} className="flex-1 rounded-lg border border-gray-200 px-4 py-2.5 text-sm font-medium text-[var(--charcoal)] hover:bg-gray-50">
                   Cancel
                 </button>
-                <button type="submit" disabled={isMutating} className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-[var(--burgundy)] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-70">
+                <button type="submit" disabled={isMutating} className="flex flex-1 items-center justify-center gap-2 rounded-full bg-[var(--burgundy)] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-70">
                   {isMutating && <Loader2 className="h-4 w-4 animate-spin" />}
                   {editTarget ? 'Save Changes' : 'Create Role'}
                 </button>
@@ -368,7 +368,7 @@ export default function RolesPage() {
               <button
                 onClick={() => deleteMut.mutate(deleteTarget.id)}
                 disabled={deleteMut.isPending}
-                className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-70"
+                className="flex flex-1 items-center justify-center gap-2 rounded-full bg-red-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-70"
               >
                 {deleteMut.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
                 Delete

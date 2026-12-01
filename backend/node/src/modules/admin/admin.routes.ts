@@ -63,6 +63,15 @@ import {
   sendInvoiceEmailHandler,
   getOrderInvoicePdf,
 } from './controllers/invoice.controller.js'
+import {
+  getShiprocketStatus,
+  getShiprocketSummary,
+  getShiprocketRates,
+  bookShiprocketShipment,
+  getShiprocketLabel,
+  getShiprocketTracking,
+  cancelShiprocketShipment,
+} from './controllers/shiprocket.controller.js'
 import { requirePermission, type PermissionKey } from '../../middleware/permissions.js'
 import { listStaff, createStaff, updateStaff, deleteStaff } from './controllers/staff.controller.js'
 import { listRoles, createRole, updateRole, deleteRole } from './controllers/roles.controller.js'
@@ -210,6 +219,15 @@ router.get('/orders/:stage/invoices/pdf', requirePermission('manage_invoices'), 
 router.get('/orders/:id/pdf', requirePermission('view_orders'), asyncHandler(getOrderPdf))
 router.post('/orders/:id/send-recovery-email', requirePermission('view_orders'), asyncHandler(sendRecoveryEmail))
 router.post('/orders/:id/resend-status-email', requirePermission('view_orders'), asyncHandler(resendOrderStatusEmail))
+
+// Shiprocket: book a courier, print the label, track or cancel the shipment for one order
+router.get('/shiprocket/status', requirePermission('manage_settings'), asyncHandler(getShiprocketStatus))
+router.get('/orders/:id/shiprocket', requirePermission('view_orders'), asyncHandler(getShiprocketSummary))
+router.get('/orders/:id/shiprocket/tracking', requirePermission('view_orders'), asyncHandler(getShiprocketTracking))
+router.post('/orders/:id/shiprocket/rates', requirePermission('transition_orders'), asyncHandler(getShiprocketRates))
+router.post('/orders/:id/shiprocket/book', requirePermission('transition_orders'), asyncHandler(bookShiprocketShipment))
+router.post('/orders/:id/shiprocket/label', requirePermission('transition_orders'), asyncHandler(getShiprocketLabel))
+router.post('/orders/:id/shiprocket/cancel', requirePermission('transition_orders'), asyncHandler(cancelShiprocketShipment))
 
 
 // Invoice Endpoints

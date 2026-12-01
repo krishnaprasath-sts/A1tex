@@ -1,4 +1,5 @@
 import { Setting, ShippingRate } from '../models/index.js'
+import { liveShippingOptions } from './shiprocket-rates.service.js'
 
 export interface CompanyInfo {
   name: string
@@ -14,9 +15,16 @@ export interface CompanyInfo {
   logoUrl: string
 }
 
+/**
+ * How the store ships: "manual" charges the state-wise rate table and tracking is entered by hand;
+ * "shiprocket" charges Shiprocket's live rate at checkout and orders are booked through Shiprocket.
+ */
+export type ShippingMode = 'manual' | 'shiprocket'
+
 export interface ShippingConfig {
   freeShippingEnabled: boolean
   freeShippingThreshold: number
+  mode: ShippingMode
 }
 
 export interface GuestDiscountPopupConfig {
@@ -42,6 +50,7 @@ const defaultCompany: CompanyInfo = {
 const defaultShipping: ShippingConfig = {
   freeShippingEnabled: false,
   freeShippingThreshold: 0,
+  mode: 'manual',
 }
 
 const defaultGuestDiscountPopup: GuestDiscountPopupConfig = {
@@ -76,6 +85,7 @@ export async function getShippingConfig(): Promise<ShippingConfig> {
     cachedShipping = {
       freeShippingEnabled: Boolean(value.freeShippingEnabled),
       freeShippingThreshold: Number(value.freeShippingThreshold) || 0,
+      mode: value.mode === 'shiprocket' ? 'shiprocket' : 'manual',
     }
     return cachedShipping
   } catch {
@@ -221,15 +231,79 @@ export interface ResolvedShippingOption {
   name: string
   code: string
   rate: number
+  /** Courier's configured rate for a single parcel below 1 kg. */
+  baseRate: number
+  /** Number of 500 g units the parcel was billed as (1 = base rate only). */
+  units: number
   estimatedDays: string
   trackingUrlTemplate?: string
   isFreeShipping?: boolean
+  /** Where the price came from: the state-wise rate table, or a live Shiprocket quote. */
+  source?: 'table' | 'shiprocket'
+}
+
+export interface ShippingWeightItem {
+  weightKg?: number | null
+  quantity: number
+  /** Packed size of one piece; only used for live Shiprocket quotes. */
+  lengthCm?: number | null
+  breadthCm?: number | null
+  heightCm?: number | null
+}
+
+/** Weight slab size above the 1 kg base allowance. */
+export const SHIPPING_SLAB_KG = 0.5
+
+/**
+ * Count how many "500 g units" a parcel contains for shipping purposes.
+ *
+ * Each saree counts as one unit (a single saree is always below 1 kg, so it
+ * is covered by the courier's base rate). A product with a configured weight
+ * above 1 kg counts as 1 unit plus one extra unit per started 500 g above
+ * 1 kg. Quantity multiplies the per-product units.
+ *
+ * No items → 1 unit (base rate only).
+ */
+export function shippingUnitsFor(items?: ShippingWeightItem[] | null): number {
+  if (!items || items.length === 0) return 1
+  let units = 0
+  for (const item of items) {
+    const qty = Math.max(1, Math.floor(Number(item.quantity) || 1))
+    const weight = Number(item.weightKg) || 0
+    const perPiece = weight > 1
+      ? 1 + Math.ceil((weight - 1) / SHIPPING_SLAB_KG - 1e-9)
+      : 1
+    units += qty * perPiece
+  }
+  return Math.max(1, units)
+}
+
+/**
+ * Courier base rate covers the first unit (parcel below 1 kg). Every extra
+ * 500 g unit above that adds HALF the base rate:
+ *
+ *   1 saree  (≤ 1 kg)   → base             e.g. 40 / 60 / 150
+ *   2 sarees (≤ 1.5 kg) → base + ½ base    e.g. 60 / 90 / 225
+ *   3 sarees (≤ 2 kg)   → base + ½ + ½     e.g. 80 / 120 / 300
+ *
+ * The base rate itself comes from the courier/state rate table, so the same
+ * rule works for every courier and destination.
+ */
+export function computeShippingCharge(baseRate: number, units: number): number {
+  const base = Number(baseRate) || 0
+  if (base <= 0) return 0
+  const extraUnits = Math.max(0, Math.floor(units) - 1)
+  const total = base + extraUnits * (base / 2)
+  return Math.round(total * 100) / 100
 }
 
 export async function resolveShippingOptions(
   stateName: string,
   _pincode?: string,
   subtotal: number = 0,
+  items?: ShippingWeightItem[] | null,
+  /** tableOnly: skip live Shiprocket quotes and price from the state-wise table. */
+  opts: { tableOnly?: boolean } = {},
 ): Promise<ResolvedShippingOption[]> {
   const shippingConfig = await getShippingConfig()
   const isFree = Boolean(
@@ -237,6 +311,27 @@ export async function resolveShippingOptions(
     shippingConfig.freeShippingThreshold > 0 &&
     subtotal >= shippingConfig.freeShippingThreshold,
   )
+  const units = shippingUnitsFor(items)
+  const priced = (base: number) => (isFree ? 0 : computeShippingCharge(base, units))
+
+  // 0. Shiprocket mode: quote the real courier price for this pincode and parcel. Anything that
+  //    stops a live quote (no pincode yet, API down, pincode not served) falls through to the table.
+  if (shippingConfig.mode === 'shiprocket' && !opts.tableOnly) {
+    const live = await liveShippingOptions(_pincode, items && items.length > 0 ? items : [{ quantity: 1 }], subtotal)
+    if (live) {
+      return live.map(option => ({
+        id: option.code,
+        name: option.name,
+        code: option.code,
+        rate: isFree ? 0 : option.rate,
+        baseRate: option.rate,
+        units,
+        estimatedDays: option.estimatedDays,
+        isFreeShipping: isFree,
+        source: 'shiprocket' as const,
+      }))
+    }
+  }
 
   // 1. Check if we have records in shipping_rates table for this state
   if (stateName && stateName.trim()) {
@@ -258,7 +353,9 @@ export async function resolveShippingOptions(
           id: String(r.id),
           name: courierLabels[r.courierService] || r.courierService,
           code: r.courierService,
-          rate: isFree ? 0 : Number(r.amount),
+          rate: priced(Number(r.amount)),
+          baseRate: Number(r.amount),
+          units,
           estimatedDays: r.estimatedDays || '2-5 business days',
           isFreeShipping: isFree,
         }))
@@ -306,7 +403,9 @@ export async function resolveShippingOptions(
       id: c.id,
       name: c.name,
       code: c.code,
-      rate: isFree ? 0 : baseRate,
+      rate: priced(baseRate),
+      baseRate,
+      units,
       estimatedDays,
       trackingUrlTemplate: c.trackingUrlTemplate,
       isFreeShipping: isFree,
@@ -315,11 +414,14 @@ export async function resolveShippingOptions(
 
   if (options.length === 0) {
     for (const c of defaultCouriers) {
+      const fallbackBase = Number(c.rateAllIndiaFlat ?? c.rateRestOfIndia ?? c.rateTamilNadu ?? 50)
       options.push({
         id: c.id,
         name: c.name,
         code: c.code,
-        rate: isFree ? 0 : (c.rateAllIndiaFlat ?? c.rateRestOfIndia ?? c.rateTamilNadu ?? 50),
+        rate: priced(fallbackBase),
+        baseRate: fallbackBase,
+        units,
         estimatedDays: c.estimatedDaysAllIndia ?? c.estimatedDaysRestOfIndia ?? '2-5 business days',
         trackingUrlTemplate: c.trackingUrlTemplate,
         isFreeShipping: isFree,

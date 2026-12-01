@@ -39,7 +39,7 @@ export default function OrderSummary({ isBuyNow }: { isBuyNow?: boolean }) {
     : cartSubtotal
 
   const { session } = useAuth()
-  const { shippingTotal, shippingCalculated, isProcessing, couponCode, setCouponCode, couponDiscount, setCouponDiscount, setCouponLabel, couponLabel, couponDescription, setCouponDescription, selectedCourierName } = useCheckout()
+  const { shippingTotal, shippingCalculated, addressEntered, isProcessing, couponCode, setCouponCode, couponDiscount, setCouponDiscount, setCouponLabel, couponLabel, couponDescription, setCouponDescription, selectedCourierName } = useCheckout()
 
   const [shippingConfig, setShippingConfig] = useState<ShippingConfig>({ freeShippingEnabled: false, freeShippingThreshold: 0 })
   const [availableCoupons, setAvailableCoupons] = useState<AvailableCoupon[]>([])
@@ -82,7 +82,9 @@ export default function OrderSummary({ isBuyNow }: { isBuyNow?: boolean }) {
   const threshold = shippingConfig.freeShippingThreshold
   const hasFreeShipping = freeShippingEnabled && subtotal >= threshold
 
-  const effectiveShipping = hasFreeShipping ? 0 : shippingTotal
+  // The shipping row (even FREE) is hidden until the delivery address has been entered.
+  const shippingReady = addressEntered && (hasFreeShipping || shippingCalculated)
+  const effectiveShipping = !shippingReady || hasFreeShipping ? 0 : shippingTotal
 
   const discountedSubtotal = Math.max(0, subtotal - effectiveDiscount)
   const total = discountedSubtotal + effectiveShipping
@@ -185,6 +187,9 @@ export default function OrderSummary({ isBuyNow }: { isBuyNow?: boolean }) {
             </div>
             <div className="flex flex-1 flex-col justify-center min-w-0">
               <h3 className="line-clamp-1 text-xs font-bold text-slate-900 leading-tight">{item.name}</h3>
+              {(item as any).isPrebooking ? (
+                <span className="mt-0.5 inline-block w-fit rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-amber-800">Pre-booking</span>
+              ) : null}
               {(item.color || item.size) && (
                 <p className="mt-0.5 text-[11px] text-slate-500 truncate">
                   {item.color && <span>{item.color}</span>}
@@ -292,23 +297,25 @@ export default function OrderSummary({ isBuyNow }: { isBuyNow?: boolean }) {
           <span>Subtotal</span>
           <span className="font-semibold text-slate-900">{formatPrice(subtotal)}</span>
         </div>
-        <div className="flex justify-between text-slate-600 items-center">
-          <div>
-            <span>Shipping</span>
-            {selectedCourierName && (
-              <span className="ml-1 text-[11px] font-medium text-slate-500">
-                ({selectedCourierName})
-              </span>
-            )}
+        {shippingReady && (
+          <div className="flex justify-between text-slate-600 items-center">
+            <div>
+              <span>Shipping</span>
+              {selectedCourierName && (
+                <span className="ml-1 text-[11px] font-medium text-slate-500">
+                  ({selectedCourierName})
+                </span>
+              )}
+            </div>
+            <span className="font-semibold text-emerald-700">
+              {effectiveShipping > 0 ? (
+                formatPrice(effectiveShipping)
+              ) : (
+                <span className="bg-emerald-50 text-emerald-700 font-bold text-[10px] px-2 py-0.5 rounded-full border border-emerald-200 uppercase">FREE</span>
+              )}
+            </span>
           </div>
-          <span className="font-semibold text-emerald-700">
-            {shippingTotal > 0 ? (
-              formatPrice(shippingTotal)
-            ) : (
-              <span className="bg-emerald-50 text-emerald-700 font-bold text-[10px] px-2 py-0.5 rounded-full border border-emerald-200 uppercase">FREE</span>
-            )}
-          </span>
-        </div>
+        )}
         {effectiveDiscount > 0 && (
           <div className="flex justify-between text-emerald-700 font-medium">
             <span>Discount ({effectiveDiscountLabel})</span>

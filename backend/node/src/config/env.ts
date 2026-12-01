@@ -8,13 +8,21 @@ import fs from 'node:fs'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const rootDir = path.resolve(__dirname, '..', '..')
 
-// Load .env files in priority order: .env.production -> .env (root & cwd)
-const envPaths = [
-  path.resolve(rootDir, '.env.production'),
-  path.resolve(process.cwd(), '.env.production'),
-  path.resolve(rootDir, '.env'),
-  path.resolve(process.cwd(), '.env'),
-]
+// Load .env files: in production prefer .env.production; in development prefer .env/.env.local
+const isExplicitProd = process.env.NODE_ENV === 'production'
+const envPaths = isExplicitProd
+  ? [
+      path.resolve(rootDir, '.env.production'),
+      path.resolve(process.cwd(), '.env.production'),
+      path.resolve(rootDir, '.env'),
+      path.resolve(process.cwd(), '.env'),
+    ]
+  : [
+      path.resolve(rootDir, '.env.local'),
+      path.resolve(process.cwd(), '.env.local'),
+      path.resolve(rootDir, '.env'),
+      path.resolve(process.cwd(), '.env'),
+    ]
 
 for (const envPath of envPaths) {
   if (fs.existsSync(envPath)) {
@@ -46,11 +54,15 @@ const envSchema = z.object({
   EMAIL_PORT: z.coerce.number().default(587),
   EMAIL_USER: z.string().optional().default(''),
   EMAIL_PASS: z.string().optional().default(''),
+  // Where new-order notifications go. Comma-separated. Falls back to company email, then EMAIL_USER.
+  ORDER_NOTIFY_EMAIL: z.string().optional().default(''),
   SHIPROCKET_EMAIL: z.string().optional().default(''),
   SHIPROCKET_PASSWORD: z.string().optional().default(''),
   SHIPROCKET_PICKUP_LOCATION: z.string().optional().default('work'),
   SHIPROCKET_API_BASE_URL: z.string().url().default('https://apiv2.shiprocket.in/v1/external'),
   SHIPROCKET_CHANNEL_ID: z.string().optional().default(''),
+  // Token Shiprocket sends in the x-api-key header of tracking webhooks. Webhooks are ignored until it is set.
+  SHIPROCKET_WEBHOOK_TOKEN: z.string().optional().default(''),
   WAREHOUSE_ADDRESS: z.string().optional().default(''),
   WAREHOUSE_PINCODE: z.string().optional().default(''),
   WAREHOUSE_CITY: z.string().optional().default('Chennai'),

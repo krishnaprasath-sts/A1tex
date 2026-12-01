@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronRight as ChevronRightIcon, ClipboardList, Loader2, Minus, Plus, Save, Search, X } from 'lucide-react'
+import { ChevronDown, ChevronRight as ChevronRightIcon, ClipboardList, Loader2, Minus, Plus, Save, Search, X } from 'lucide-react'
 import { adjustStock, batchUpdateStock, getStockList, resolveImageUrl } from '../services/api'
+import Pagination, { PageSizeBar, usePageSize } from '../components/Pagination'
 
-const ITEMS_PER_PAGE = 10
 
 export default function StockPage() {
   const queryClient = useQueryClient()
   const [currentPage, setCurrentPage] = useState(1)
+  const [pageSize, setPageSize] = usePageSize('stock')
   const [expanded, setExpanded] = useState<Set<number>>(new Set())
   const [edits, setEdits] = useState<Record<number, { stockQty: number; lowStockThreshold: number }>>({})
 
@@ -23,12 +24,12 @@ export default function StockPage() {
   }, [searchInput])
 
   const { data, isLoading } = useQuery({
-    queryKey: ['admin-stock', currentPage, search],
-    queryFn: () => getStockList(currentPage, ITEMS_PER_PAGE, search),
+    queryKey: ['admin-stock', currentPage, pageSize, search],
+    queryFn: () => getStockList(currentPage, pageSize, search),
   })
 
   const products = data?.items || []
-  const totalPages = data?.totalPages ?? 1
+  const totalItems = data?.total ?? 0
 
   // Seed edits from data
   useEffect(() => {
@@ -138,14 +139,14 @@ export default function StockPage() {
 
   return (
     <div className="space-y-6">
-      <section className="admin-card rounded-lg p-6">
+      <section>
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-[var(--burgundy)]">
+            <p className="text-[12.5px] text-[var(--muted)]">
               Inventory Management
             </p>
-            <h1 className="mt-2 flex items-center gap-3 font-display text-3xl font-semibold text-[var(--gold)] md:text-4xl">
-              <ClipboardList className="h-7 w-7 md:h-8 md:w-8" />
+            <h1 className="flex items-center gap-2.5 text-[22px] font-bold tracking-[-0.02em] text-[var(--text)]">
+              <ClipboardList className="h-6 w-6 text-[var(--burgundy)]" />
               Stock
             </h1>
           </div>
@@ -157,7 +158,7 @@ export default function StockPage() {
                 onChange={e => setSearchInput(e.target.value)}
                 onKeyDown={e => { if (e.key === 'Enter') { setSearch(searchInput.trim()); setCurrentPage(1) } }}
                 placeholder="Search by product, code, SKU, color..."
-                className="h-10 w-72 max-w-full rounded-lg border border-[var(--line)] bg-[#F9FAFB] pl-9 pr-9 text-sm outline-none transition-colors placeholder:text-[var(--muted)]/60 focus:border-[var(--burgundy)] focus:ring-4 focus:ring-[var(--burgundy-soft)]"
+                className="h-10 w-72 max-w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] pl-9 pr-9 text-sm outline-none transition-colors placeholder:text-[var(--muted)]/60 focus:border-[var(--burgundy)] focus:ring-4 focus:ring-[var(--burgundy-soft)]"
               />
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted)]" />
               {searchInput && (
@@ -321,6 +322,7 @@ export default function StockPage() {
       )}
 
       <section className="admin-card overflow-hidden rounded-lg">
+        <PageSizeBar pageSize={pageSize} onPageSizeChange={setPageSize} onPageChange={setCurrentPage} />
         {isLoading ? (
           <div className="flex items-center justify-center py-20">
             <Loader2 className="h-8 w-8 animate-spin text-[var(--burgundy)]" />
@@ -473,7 +475,7 @@ export default function StockPage() {
                                       setAdjustReason('')
                                       setAdjustReference('')
                                     }}
-                                    className="inline-flex items-center gap-1 rounded border border-[var(--line)] px-2.5 py-1 text-xs font-medium text-[var(--muted)] transition-colors hover:border-[var(--burgundy)] hover:text-[var(--burgundy)]"
+                                    className="inline-flex items-center gap-1 rounded-full border border-[var(--line)] px-2.5 py-1 text-xs font-medium text-[var(--muted)] transition-colors hover:border-[var(--burgundy)] hover:text-[var(--burgundy)]"
                                   >
                                     <Plus className="h-3 w-3" />
                                     Adjust
@@ -492,30 +494,8 @@ export default function StockPage() {
           </div>
         )}
 
-        {totalPages > 1 && (
-          <div className="flex items-center justify-between border-t border-gray-100 px-4 py-3">
-            <span className="text-sm text-gray-500">
-              Page {currentPage} of {totalPages}
-            </span>
-            <div className="flex gap-1">
-              <button
-                type="button"
-                disabled={currentPage <= 1}
-                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                className="rounded p-1.5 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 disabled:opacity-30"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                disabled={currentPage >= totalPages}
-                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                className="rounded p-1.5 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 disabled:opacity-30"
-              >
-                <ChevronRight className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
+        {!isLoading && totalItems > 0 && (
+          <Pagination page={currentPage} pageSize={pageSize} total={totalItems} onPageChange={setCurrentPage} />
         )}
       </section>
     </div>

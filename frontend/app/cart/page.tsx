@@ -66,7 +66,7 @@ function CartPageContent() {
       <main className="relative z-10 flex-grow overflow-hidden bg-[var(--ivory)]">
         <div
           className="pointer-events-none absolute inset-0 bg-cover bg-center bg-no-repeat opacity-[0.12] mix-blend-multiply"
-          style={{ backgroundImage: "url('/bgabstractimage/cartabstract.png')" }}
+          style={{ backgroundImage: "url('/bgabstractimage/cartabstract.webp')" }}
           aria-hidden="true"
         />
         <div className="pointer-events-none absolute inset-0 bg-[var(--ivory)]/78" aria-hidden="true" />

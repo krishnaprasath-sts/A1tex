@@ -26,7 +26,7 @@ export default function FieldWithTooltip({
   return (
     <div className="space-y-2">
       <div className="flex justify-between items-end">
-        <label className="block text-[14px] font-bold uppercase tracking-widest text-[var(--muted)]">
+        <label className="block text-[12.5px] font-semibold text-[var(--text)]">
           {label}
           {required && <span className="text-red-400 ml-0.5">*</span>}
           {tooltip && (

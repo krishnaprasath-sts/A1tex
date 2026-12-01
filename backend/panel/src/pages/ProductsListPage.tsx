@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, ChevronDown, ChevronLeft, ChevronRight, ChevronRight as ChevronRightIcon, Edit3, FileUp, Layers, Loader2, Package, Plus, Search, Trash2, X } from 'lucide-react'
+import { AlertTriangle, ChevronDown, ChevronRight as ChevronRightIcon, Edit3, FileUp, Layers, Loader2, Package, Plus, Search, Trash2, X } from 'lucide-react'
 import { deleteResource, downloadSampleImportUrl, importProducts, listResource, listVariants, resolveImageUrl } from '../services/api'
+import Pagination, { PageSizeSelect, usePageSize } from '../components/Pagination'
 import { DeleteConfirmDialog, itemLabel } from './ResourceShared'
 
-const ITEMS_PER_PAGE = 20
 
 export default function ProductsListPage() {
   const navigate = useNavigate()
@@ -13,6 +13,7 @@ export default function ProductsListPage() {
   const queryClient = useQueryClient()
   const [deleteTarget, setDeleteTarget] = useState<Record<string, unknown> | null>(null)
   const [currentPage, setCurrentPage] = useState(1)
+  const [pageSize, setPageSize] = usePageSize('products')
   const [selectedIds, setSelectedIds] = useState<Set<string | number>>(new Set())
   const [bulkDeleteConfirm, setBulkDeleteConfirm] = useState(false)
   const [showImportModal, setShowImportModal] = useState(false)
@@ -46,13 +47,12 @@ export default function ProductsListPage() {
   }, [searchInput])
 
   const { data, isLoading, refetch } = useQuery({
-    queryKey: ['resource', 'products', currentPage, searchTerm],
-    queryFn: () => listResource('products', currentPage, ITEMS_PER_PAGE, searchTerm || undefined),
+    queryKey: ['resource', 'products', currentPage, pageSize, searchTerm],
+    queryFn: () => listResource('products', currentPage, pageSize, searchTerm || undefined),
   })
 
   const items = data?.items || []
   const totalItems = data?.total ?? items.length
-  const totalPages = data?.totalPages ?? Math.max(1, Math.ceil(totalItems / ITEMS_PER_PAGE))
 
   const [deleteError, setDeleteError] = useState('')
 
@@ -133,14 +133,14 @@ export default function ProductsListPage() {
 
   return (
     <div className="space-y-6">
-      <section className="admin-card rounded-lg p-6">
+      <section>
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-[var(--burgundy)]">
+            <p className="text-[12.5px] text-[var(--muted)]">
               Catalog
             </p>
-            <h1 className="mt-2 flex items-center gap-3 font-display text-3xl font-semibold text-[var(--gold)] md:text-4xl">
-              <Package className="h-7 w-7 md:h-8 md:w-8" />
+            <h1 className="flex items-center gap-2.5 text-[22px] font-bold tracking-[-0.02em] text-[var(--text)]">
+              <Package className="h-6 w-6 text-[var(--burgundy)]" />
               Products
             </h1>
           </div>
@@ -152,14 +152,14 @@ export default function ProductsListPage() {
                 onChange={e => setSearchInput(e.target.value)}
                 onKeyDown={e => { if (e.key === 'Enter') { setSearchTerm(searchInput.trim()); setCurrentPage(1) } }}
                 placeholder="Search by name, SKU, code, subcategory..."
-                className="h-10 w-72 rounded-lg border border-[var(--line)] bg-[#F9FAFB] pl-9 pr-3 text-sm outline-none transition-colors placeholder:text-[var(--muted)]/60 focus:border-[var(--burgundy)] focus:ring-4 focus:ring-[var(--burgundy-soft)]"
+                className="h-10 w-72 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] pl-9 pr-3 text-sm outline-none transition-colors placeholder:text-[var(--muted)]/60 focus:border-[var(--burgundy)] focus:ring-4 focus:ring-[var(--burgundy-soft)]"
               />
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted)]" />
             </div>
             <button
               type="button"
               onClick={() => { setSearchTerm(searchInput.trim()); setCurrentPage(1) }}
-              className="inline-flex items-center gap-2 rounded border border-[var(--line)] px-3 py-2.5 text-sm font-bold text-[var(--gold)] transition-colors hover:bg-[var(--burgundy-soft)]"
+              className="inline-flex items-center gap-2 rounded-full border border-[var(--line)] px-3 py-2.5 text-sm font-semibold text-[var(--text)] transition-colors hover:bg-[var(--burgundy-soft)]"
             >
               Search
             </button>
@@ -167,7 +167,7 @@ export default function ProductsListPage() {
               <button
                 type="button"
                 onClick={() => { setSearchTerm(''); setSearchInput(''); setCurrentPage(1) }}
-                className="inline-flex items-center gap-2 rounded border border-[var(--line)] px-3 py-2.5 text-sm font-bold text-[var(--muted)] transition-colors hover:bg-[var(--burgundy-soft)]"
+                className="inline-flex items-center gap-2 rounded-full border border-[var(--line)] px-3 py-2.5 text-sm font-semibold text-[var(--muted)] transition-colors hover:bg-[var(--burgundy-soft)]"
               >
                 Clear
               </button>
@@ -190,7 +190,7 @@ export default function ProductsListPage() {
             <button
               type="button"
               onClick={() => { setShowImportModal(true); setImportFile(null); setImportResult(null) }}
-              className="inline-flex items-center gap-2 rounded border border-[var(--line)] px-3 py-2.5 text-sm font-bold text-[var(--burgundy)] transition-colors hover:bg-[var(--burgundy-soft)]"
+              className="inline-flex items-center gap-2 rounded-full border border-[var(--line)] px-3 py-2.5 text-sm font-semibold text-[var(--burgundy)] transition-colors hover:bg-[var(--burgundy-soft)]"
             >
               <FileUp className="h-4 w-4" />
               Import
@@ -198,7 +198,7 @@ export default function ProductsListPage() {
             <button
               type="button"
               onClick={() => navigate('/products/new')}
-              className="inline-flex items-center gap-2 rounded bg-[var(--gold)] px-4 py-2.5 text-sm font-bold text-white transition-colors hover:opacity-90"
+              className="inline-flex items-center gap-2 rounded-full bg-[var(--burgundy)] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:opacity-90"
             >
               <Plus className="h-4 w-4" />
               Add New
@@ -226,20 +226,9 @@ export default function ProductsListPage() {
       </section>
 
       <section className="admin-card overflow-hidden rounded-lg">
-        {!isLoading && items.length > 0 && (
+        {(isLoading || items.length > 0) && (
           <div className="flex items-center justify-between border-b border-[var(--line)] px-5 py-3">
-            <p className="text-[14.5px] font-semibold text-[var(--muted)]">
-              Showing{' '}
-              <span className="text-[var(--text)]">
-                {Math.min((currentPage - 1) * ITEMS_PER_PAGE + 1, totalItems)}
-              </span>
-              {' '}to{' '}
-              <span className="text-[var(--text)]">
-                {Math.min(currentPage * ITEMS_PER_PAGE, totalItems)}
-              </span>
-              {' '}of{' '}
-              <span className="text-[var(--text)]">{totalItems}</span> records
-            </p>
+            <PageSizeSelect pageSize={pageSize} onPageSizeChange={setPageSize} onPageChange={setCurrentPage} />
             {selectedCount > 0 && (
               <p className="text-sm font-semibold text-[var(--burgundy)]">{selectedCount} selected</p>
             )}
@@ -260,7 +249,7 @@ export default function ProductsListPage() {
             <button
               type="button"
               onClick={() => navigate('/products/new')}
-              className="mt-1 inline-flex items-center gap-2 rounded bg-[var(--gold)] px-4 py-2 text-xs font-bold text-white transition-colors hover:opacity-90"
+              className="mt-1 inline-flex items-center gap-2 rounded-full bg-[var(--burgundy)] px-4 py-2 text-xs font-semibold text-white transition-colors hover:opacity-90"
             >
               <Plus className="h-3.5 w-3.5" />
               Create First Product
@@ -277,7 +266,7 @@ export default function ProductsListPage() {
                         type="checkbox"
                         checked={allSelected}
                         onChange={toggleSelectAll}
-                        className="h-4 w-4 accent-[#520001] cursor-pointer"
+                        className="h-4 w-4 accent-[#6b2170] cursor-pointer"
                       />
                     </th>
                     <th className="w-10 border border-[var(--line)] px-2 py-3.5 text-center text-xs font-bold text-[var(--muted)]">S.No</th>
@@ -308,11 +297,11 @@ export default function ProductsListPage() {
                             type="checkbox"
                             checked={selectedIds.has(item.id)}
                             onChange={() => toggleSelect(item.id)}
-                            className="h-4 w-4 accent-[#520001] cursor-pointer"
+                            className="h-4 w-4 accent-[#6b2170] cursor-pointer"
                           />
                         </td>
                         <td className="w-10 border border-[var(--line)] px-2 py-4 text-center text-xs font-bold text-[var(--muted)]">
-                          {(currentPage - 1) * ITEMS_PER_PAGE + idx + 1}
+                          {(currentPage - 1) * pageSize + idx + 1}
                         </td>
                         <td className="w-16 border border-[var(--line)] px-2 py-4 text-center text-xs font-mono text-[var(--muted)]">
                           {item.id}
@@ -384,7 +373,7 @@ export default function ProductsListPage() {
                             <button
                               type="button"
                               onClick={() => navigate(`/products/edit/${item.id}`, { state: { item } })}
-                              className="rounded border border-[var(--line)] p-2 text-[var(--gold)] transition-colors hover:bg-[var(--burgundy-soft)]"
+                              className="rounded-lg border border-[var(--line)] p-2 text-[var(--gold)] transition-colors hover:bg-[var(--burgundy-soft)]"
                             >
                               <Edit3 className="h-4 w-4" />
                             </button>
@@ -392,7 +381,7 @@ export default function ProductsListPage() {
                               type="button"
                               onClick={() => setDeleteTarget(item)}
                               disabled={deleteMutation.isPending}
-                              className="rounded border border-red-200 p-2 text-red-700 transition-colors hover:bg-red-50 disabled:opacity-50"
+                              className="rounded-lg border border-red-200 p-2 text-red-700 transition-colors hover:bg-red-50 disabled:opacity-50"
                             >
                               {deleteMutation.isPending && deleteTarget?.id === item.id ? (
                                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -490,30 +479,8 @@ export default function ProductsListPage() {
               </table>
             </div>
 
-            {totalPages > 1 && (
-              <div className="flex items-center justify-between border-t border-[var(--line)] px-5 py-3.5">
-                <p className="text-[13.5px] font-semibold text-[var(--muted)]">
-                  Page {currentPage} of {totalPages}
-                </p>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                    disabled={currentPage === 1}
-                    className="inline-flex items-center gap-1 rounded border border-[var(--line)] px-3 py-1.5 text-[13px] font-bold text-[var(--gold)] transition-colors hover:bg-[var(--burgundy-soft)] disabled:opacity-50"
-                  >
-                    <ChevronLeft className="h-4 w-4" /> Prev
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                    disabled={currentPage === totalPages}
-                    className="inline-flex items-center gap-1 rounded border border-[var(--line)] px-3 py-1.5 text-[13px] font-bold text-[var(--gold)] transition-colors hover:bg-[var(--burgundy-soft)] disabled:opacity-50"
-                  >
-                    Next <ChevronRight className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
+            {totalItems > 0 && (
+              <Pagination page={currentPage} pageSize={pageSize} total={totalItems} onPageChange={setCurrentPage} />
             )}
           </>
         )}
@@ -531,7 +498,7 @@ export default function ProductsListPage() {
 
       {showImportModal && (
         <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 backdrop-blur-sm py-10">
-          <div className="mx-4 w-full max-w-lg rounded-lg border border-[var(--line)] bg-[var(--panel)] p-6 shadow-2xl">
+          <div className="mx-4 w-full max-w-lg rounded-[18px] border border-[var(--line)] bg-[var(--panel)] p-6 shadow-2xl">
             <div className="mb-6 flex items-center justify-between">
               <h2 className="text-lg font-bold text-[var(--burgundy)]">Import Products</h2>
               <button
@@ -562,7 +529,7 @@ export default function ProductsListPage() {
                 <button
                   type="button"
                   onClick={() => { setShowImportModal(false); setImportResult(null); setImportFile(null) }}
-                  className="rounded border border-[var(--line)] px-4 py-2 text-sm font-bold text-[var(--burgundy)] transition-colors hover:bg-[var(--gold-soft)]"
+                  className="rounded-full border border-[var(--line)] px-4 py-2 text-sm font-semibold text-[var(--burgundy)] transition-colors hover:bg-[var(--gold-soft)]"
                 >
                   Close
                 </button>
@@ -581,7 +548,7 @@ export default function ProductsListPage() {
                     Download Sample Excel
                   </a>
                 </div>
-                <label className="flex cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-[var(--line)] bg-[#F9FAFB] px-4 py-10 text-center transition-all hover:border-[var(--burgundy)] hover:bg-[var(--burgundy-soft)]">
+                <label className="flex cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-[var(--line)] bg-[var(--panel-strong)] px-4 py-10 text-center transition-all hover:border-[var(--burgundy)] hover:bg-[var(--burgundy-soft)]">
                   <FileUp className="h-8 w-8 text-[var(--muted)]" />
                   {importFile ? (
                     <div>
@@ -605,7 +572,7 @@ export default function ProductsListPage() {
                   <button
                     type="button"
                     onClick={() => { setShowImportModal(false); setImportResult(null); setImportFile(null) }}
-                    className="rounded border border-[var(--line)] px-4 py-2 text-sm font-bold text-[var(--burgundy)] transition-colors hover:bg-[var(--gold-soft)]"
+                    className="rounded-full border border-[var(--line)] px-4 py-2 text-sm font-semibold text-[var(--burgundy)] transition-colors hover:bg-[var(--gold-soft)]"
                   >
                     Cancel
                   </button>
@@ -613,7 +580,7 @@ export default function ProductsListPage() {
                     type="button"
                     onClick={() => { if (importFile) importMutation.mutate(importFile) }}
                     disabled={!importFile || importMutation.isPending}
-                    className="inline-flex items-center gap-2 rounded bg-[var(--burgundy)] px-4 py-2 text-sm font-bold text-white transition-colors hover:opacity-90 disabled:opacity-50"
+                    className="inline-flex items-center gap-2 rounded-full bg-[var(--burgundy)] px-4 py-2 text-sm font-semibold text-white transition-colors hover:opacity-90 disabled:opacity-50"
                   >
                     {importMutation.isPending ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
@@ -631,7 +598,7 @@ export default function ProductsListPage() {
 
       {bulkDeleteConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-          <div className="mx-4 w-full max-w-md rounded-lg border border-[var(--line)] bg-[var(--panel)] p-6 shadow-2xl">
+          <div className="mx-4 w-full max-w-md rounded-[18px] border border-[var(--line)] bg-[var(--panel)] p-6 shadow-2xl">
             <div className="flex items-start gap-4">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-600">
                 <AlertTriangle className="h-5 w-5" />
@@ -650,7 +617,7 @@ export default function ProductsListPage() {
                 type="button"
                 onClick={() => setBulkDeleteConfirm(false)}
                 disabled={bulkDeleteMutation.isPending}
-                className="rounded border border-[var(--line)] px-4 py-2 text-sm font-bold text-[var(--burgundy)] transition-colors hover:bg-[var(--gold-soft)] disabled:opacity-50"
+                className="rounded-full border border-[var(--line)] px-4 py-2 text-sm font-semibold text-[var(--burgundy)] transition-colors hover:bg-[var(--gold-soft)] disabled:opacity-50"
               >
                 Cancel
               </button>
@@ -658,7 +625,7 @@ export default function ProductsListPage() {
                 type="button"
                 onClick={() => bulkDeleteMutation.mutate(Array.from(selectedIds))}
                 disabled={bulkDeleteMutation.isPending}
-                className="flex items-center gap-2 rounded bg-red-600 px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-red-700 disabled:opacity-50"
+                className="flex items-center gap-2 rounded-full bg-red-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-red-700 disabled:opacity-50"
               >
                 {bulkDeleteMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                 {bulkDeleteMutation.isPending ? 'Deleting...' : `Delete ${selectedCount} items`}

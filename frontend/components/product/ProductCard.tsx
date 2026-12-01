@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { Heart, ShoppingBag } from 'lucide-react'
 import { useWishlist } from '@/components/wishlist/WishlistContext'
+import { imageSrcSet, sizedImageUrl } from '@/lib/api/client'
 
 export type ProductColor = {
   name: string
@@ -30,6 +31,7 @@ export type ProductCardProduct = {
   color?: string
   size?: string
   stock?: number
+  isPrebooking?: boolean
   enableBackInStockNotify?: boolean
 }
 
@@ -66,9 +68,11 @@ export default function ProductCard({ product, wished, onToggleWishlist, onAddTo
 
       {/* ── Image area ── */}
       <div className="relative aspect-[4/5] w-full shrink-0 overflow-hidden bg-[#FAF7F2]">
-        <Link href={href} prefetch={true} className="absolute inset-0 z-10 block">
+        <Link href={href} prefetch={false} className="absolute inset-0 z-10 block">
           <img
-            src={product.image}
+            src={sizedImageUrl(product.image, 640)}
+            srcSet={imageSrcSet(product.image, [320, 480, 640, 800])}
+            sizes="(min-width: 1280px) 25vw, (min-width: 1024px) 33vw, 50vw"
             alt={product.name}
             loading="lazy"
             decoding="async"

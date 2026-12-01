@@ -5,6 +5,7 @@ import FloatingActions from '@/components/ui/FloatingActions'
 import SignupPage from '@/components/account/SignupPage'
 
 export const metadata: Metadata = {
+  robots: { index: false, follow: false },
   title: 'Create Account | A1 TEX',
   description: 'Create your A1 TEX account to save addresses, track orders, and manage your wishlist.',
 }

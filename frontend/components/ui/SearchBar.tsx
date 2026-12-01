@@ -4,7 +4,7 @@ import { useState, useEffect, forwardRef, useCallback, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { Search, X, ArrowRight, Tag } from 'lucide-react'
 import { searchStorefront } from '@/lib/api/storefront'
-import { resolveImageUrl } from '@/lib/api/client'
+import { sizedImageUrl } from '@/lib/api/client'
 import type { StorefrontProduct } from '@/lib/api/types'
 
 const placeholders = [
@@ -275,7 +275,7 @@ const SearchBar = forwardRef<HTMLInputElement, SearchBarProps>(function SearchBa
               {/* Product grid */}
               <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
                 {results.slice(0, 6).map((p) => {
-                  const imgSrc = resolveImageUrl(p.imageUrl || p.image || p.images?.[0]?.imageUrl || p.variants?.[0]?.imageUrl) || '/categories/kids_cat.png'
+                  const imgSrc = sizedImageUrl(p.imageUrl || p.image || p.images?.[0]?.imageUrl || p.variants?.[0]?.imageUrl, 320) || '/categories/kids_cat.png'
                   const productKey = `search-${p.id}-${p.slug || p.code || p.name}`
                   return (
                     <div

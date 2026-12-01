@@ -23,9 +23,9 @@ function slugify(str: string): string {
 
 const SectionCard = ({ title, icon, children }: { title: string, icon?: React.ReactNode, children: React.ReactNode }) => (
   <div className="rounded-xl border border-[var(--line)] bg-white shadow-sm overflow-hidden transition-all hover:shadow-md mb-6">
-    <div className="border-b border-[var(--line)] bg-[#FCFBF9] px-6 py-4 flex items-center gap-2">
+    <div className="border-b border-[var(--line)] bg-[var(--panel-strong)] px-6 py-4 flex items-center gap-2">
       {icon && <span className="text-[var(--burgundy)]">{icon}</span>}
-      <h3 className="text-[13px] font-bold uppercase tracking-[0.15em] text-[var(--gold)]">{title}</h3>
+      <h3 className="text-[15px] font-bold text-[var(--text)]">{title}</h3>
     </div>
     <div className="p-6">
       {children}
@@ -194,7 +194,7 @@ export default function CategoryFormPage() {
   }
 
   const getInputClass = (field: string) => {
-    const baseClass = 'w-full rounded-lg border border-[var(--line)] bg-[#F9FAFB] px-4 py-2.5 text-[15px] text-[var(--text)] outline-none transition-colors placeholder:text-[var(--muted)]/60 focus:border-[var(--burgundy)] focus:ring-4 focus:ring-[var(--burgundy-soft)]'
+    const baseClass = 'w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-4 py-2.5 text-[15px] text-[var(--text)] outline-none transition-colors placeholder:text-[var(--muted)]/60 focus:border-[var(--burgundy)] focus:ring-4 focus:ring-[var(--burgundy-soft)]'
     if (touched[field] && allErrors[field]) {
       return `${baseClass} border-red-500 focus:border-red-500 focus:ring-red-100`
     }
@@ -206,7 +206,7 @@ export default function CategoryFormPage() {
   return (
     <form onSubmit={submit} className="relative pb-24 max-w-7xl mx-auto">
       {/* Sticky Header */}
-      <div className="sticky top-0 z-40 -mx-4 mb-8 flex items-center justify-between border-b border-[var(--line)] bg-[#FCFBF9]/90 px-4 py-4 backdrop-blur-md sm:-mx-8 sm:px-8">
+      <div className="sticky top-14 z-10 -mx-4 mb-6 flex items-center justify-between border-b border-[var(--line)] bg-[var(--bg)]/90 px-4 py-3 backdrop-blur-md md:-mx-6 md:px-6 lg:top-16 lg:-mx-8 lg:px-8">
         <div className="flex items-center gap-4">
           <button
             type="button"
@@ -216,7 +216,7 @@ export default function CategoryFormPage() {
             <ArrowLeft className="h-5 w-5" />
           </button>
           <div>
-            <h1 className="text-xl font-bold text-[var(--text)]">{isEdit ? 'Edit Category' : 'Add New Category'}</h1>
+            <h1 className="text-[22px] font-bold tracking-[-0.02em] text-[var(--text)]">{isEdit ? 'Edit Category' : 'Add New Category'}</h1>
             <p className="text-xs text-[var(--muted)]">
               {isChild ? 'Creating a sub-category under a parent collection' : 'Creating a top-level collection (appears in navbar)'}
             </p>
@@ -233,7 +233,7 @@ export default function CategoryFormPage() {
           <button
             type="submit"
             disabled={saveMutation.isPending}
-            className="inline-flex items-center gap-2 rounded bg-[var(--burgundy)] px-6 py-2.5 text-sm font-bold tracking-wide text-white transition-all hover:bg-[#430000] hover:shadow-md disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-full bg-[var(--burgundy)] px-6 py-2.5 text-sm font-semibold text-white transition-all hover:bg-[var(--burgundy-dark)] hover:shadow-md disabled:opacity-50"
           >
             {saveMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
             {isEdit ? 'Save Changes' : 'Save Category'}
@@ -311,7 +311,7 @@ export default function CategoryFormPage() {
         <SectionCard title="Category Image" icon={<ImageIcon className="h-4 w-4" />}>
           <div className="space-y-2">
             <div className="flex items-center justify-between mb-1">
-              <span className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
+              <span className="text-[12.5px] font-semibold text-[var(--muted)]">
                 Category Image <span className="text-red-500">*</span>
               </span>
               <span className="text-[11px] font-semibold text-red-500">Required</span>
@@ -323,7 +323,7 @@ export default function CategoryFormPage() {
                 </div>
                 <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center gap-2 backdrop-blur-sm transition-opacity">
                   <button type="button" onClick={() => fileRef.current?.click()} className="rounded bg-white px-3 py-1.5 text-xs font-bold">Change</button>
-                  <button type="button" onClick={() => { setImageUrl(''); setTouched(p => ({ ...p, imageUrl: true })) }} className="rounded bg-red-600 px-3 py-1.5 text-xs font-bold text-white">Remove</button>
+                  <button type="button" onClick={() => { setImageUrl(''); setTouched(p => ({ ...p, imageUrl: true })) }} className="rounded-full bg-red-600 px-3 py-1.5 text-xs font-semibold text-white">Remove</button>
                 </div>
               </div>
             ) : (
@@ -331,7 +331,7 @@ export default function CategoryFormPage() {
                 type="button"
                 onClick={() => fileRef.current?.click()}
                 disabled={uploading}
-                className={`flex w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed bg-[#F9FAFB] px-4 py-8 text-center hover:border-[var(--burgundy)] group transition-colors ${
+                className={`flex w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed bg-[var(--panel-strong)] px-4 py-8 text-center hover:border-[var(--burgundy)] group transition-colors ${
                   touched.imageUrl && allErrors.imageUrl ? 'border-red-400 bg-red-50/30' : 'border-[var(--line)]'
                 }`}
               >
@@ -367,7 +367,7 @@ export default function CategoryFormPage() {
                 type="checkbox"
                 checked={navVisible}
                 onChange={e => setNavVisible(e.target.checked)}
-                className="mt-0.5 h-5 w-5 accent-[#520001] cursor-pointer"
+                className="mt-0.5 h-5 w-5 accent-[#6b2170] cursor-pointer"
               />
               <div>
                 <p className="text-sm font-bold text-[var(--text)] group-hover:text-[var(--burgundy)]">
@@ -387,7 +387,7 @@ export default function CategoryFormPage() {
                 type="checkbox"
                 checked={headerHighlight}
                 onChange={e => setHeaderHighlight(e.target.checked)}
-                className="mt-0.5 h-5 w-5 accent-[#520001] cursor-pointer"
+                className="mt-0.5 h-5 w-5 accent-[#6b2170] cursor-pointer"
               />
               <div className="flex items-center gap-2">
                 <div>

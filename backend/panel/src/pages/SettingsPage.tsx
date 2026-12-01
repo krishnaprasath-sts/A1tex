@@ -33,6 +33,8 @@ export default function SettingsPage() {
       const body = {
         key: 'shipping_config',
         value: {
+          // Keep the other shipping settings stored under the same key (e.g. the shipping method).
+          ...shippingValue,
           freeShippingEnabled,
           freeShippingThreshold: freeShippingEnabled ? threshold : 0,
         },
@@ -86,7 +88,7 @@ export default function SettingsPage() {
               <Truck className="h-6 w-6" />
             </div>
             <div>
-              <h1 className="text-2xl font-bold text-gray-900">Free Shipping Settings</h1>
+              <h1 className="text-[22px] font-bold tracking-[-0.02em] text-[var(--text)]">Free Shipping Settings</h1>
               <p className="text-sm text-gray-500">Configure free delivery cart threshold rules</p>
             </div>
           </div>
@@ -162,7 +164,7 @@ export default function SettingsPage() {
             <button
               type="submit"
               disabled={saveShipping.isPending}
-              className="inline-flex items-center gap-2 rounded-lg bg-[var(--burgundy)] px-5 py-2.5 text-sm font-bold text-white transition hover:bg-[var(--burgundy-dark)] disabled:opacity-50 cursor-pointer shadow-xs"
+              className="inline-flex items-center gap-2 rounded-full bg-[var(--burgundy)] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[var(--burgundy-dark)] disabled:opacity-50 cursor-pointer shadow-xs"
             >
               {saveShipping.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
               Save Free Shipping Settings

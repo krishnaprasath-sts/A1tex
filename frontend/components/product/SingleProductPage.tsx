@@ -21,6 +21,7 @@ import { useAuth } from '@/components/auth/AuthContext'
 import { useWishlist } from '@/components/wishlist/WishlistContext'
 import type { StorefrontProduct } from '@/lib/api/types'
 import { resolveImageUrl } from '@/lib/api/utils'
+import { imageSrcSet, sizedImageUrl } from '@/lib/api/client'
 import { getDiscount, mapToProductCardProduct } from '@/lib/api/mappers'
 import { apiFetch } from '@/lib/api/client'
 import { fetchRelatedProducts } from '@/lib/api/storefront'
@@ -134,8 +135,14 @@ export default function SingleProductPage({ product }: SingleProductPageProps) {
   const cartQty = cartItem ? cartItem.qty : 0
   // Remaining purchasable stock = DB stock minus what's already in cart
   const stockQty = Math.max(0, totalStock - cartQty)
+  // Pre-booking items can always be reserved, regardless of stock
+  const isPrebooking = Boolean(product.isPrebooking)
+  const prebookingDays = Number(product.prebookingDispatchDays || 0)
+  const prebookingDispatchLabel = prebookingDays > 0
+    ? `within ${prebookingDays} day${prebookingDays === 1 ? '' : 's'} of ordering`
+    : ''
   // Out of stock when remaining available stock (after cart) is 0
-  const isOutOfStock = stockQty <= 0
+  const isOutOfStock = !isPrebooking && stockQty <= 0
 
   // Sync quantity state with cart quantity if item is already in cart, otherwise default to 1
   useEffect(() => {
@@ -253,7 +260,7 @@ export default function SingleProductPage({ product }: SingleProductPageProps) {
   ].filter(Boolean) as Array<{ id: string; title: string; content: string }>, [product])
 
   function updateQtyAmount(change: number) {
-    setQty(current => Math.max(1, Math.min(totalStock > 0 ? totalStock : 1, current + change)))
+    setQty(current => Math.max(1, Math.min(isPrebooking ? 10 : (totalStock > 0 ? totalStock : 1), current + change)))
   }
 
   async function handleBuyNow() {
@@ -272,7 +279,8 @@ export default function SingleProductPage({ product }: SingleProductPageProps) {
       variantId: currentVariant?.id,
       variantLabel: currentVariant?.label,
       qty,
-      stock: totalStock,
+      stock: isPrebooking ? undefined : totalStock,
+      isPrebooking,
     }))
     router.push('/checkout?buyNow=1')
   }
@@ -297,7 +305,8 @@ export default function SingleProductPage({ product }: SingleProductPageProps) {
       variantId: currentVariant?.id,
       variantLabel: currentVariant?.label,
       qty,
-      stock: totalStock,
+      stock: isPrebooking ? undefined : totalStock,
+      isPrebooking,
     })
     cart.setDrawerOpen(true)
   }
@@ -350,7 +359,9 @@ export default function SingleProductPage({ product }: SingleProductPageProps) {
             <div className="group relative aspect-[3/4] w-full min-w-0 flex-1 cursor-crosshair overflow-hidden rounded-2xl border border-stone-200/80 bg-stone-100 shadow-xs">
               {mainImage && (
                 <img
-                  src={resolveImageUrl(mainImage)}
+                  src={sizedImageUrl(mainImage, 1200)}
+                  srcSet={imageSrcSet(mainImage, [640, 800, 1200, 1600])}
+                  sizes="(min-width: 1024px) 45vw, 100vw"
                   alt={product.name}
                   loading="eager"
                   fetchPriority="high"
@@ -358,7 +369,11 @@ export default function SingleProductPage({ product }: SingleProductPageProps) {
                   className="h-full w-full origin-top object-cover object-top transition-transform duration-500 group-hover:scale-105"
                 />
               )}
-              {(originalPrice && originalPrice > price) || isOutOfStock ? (
+              {isPrebooking ? (
+                <div className="absolute left-0 top-4 rounded-r-lg bg-[#B45309] px-3.5 py-1.5 text-[11px] font-extrabold uppercase tracking-wider text-white shadow-md">
+                  Pre-Book
+                </div>
+              ) : (originalPrice && originalPrice > price) || isOutOfStock ? (
                 <div className={`absolute left-0 top-4 rounded-r-lg px-3.5 py-1.5 text-[11px] font-extrabold uppercase tracking-wider text-white shadow-md ${isOutOfStock ? 'bg-stone-600' : 'bg-[#8B1A1A]'}`}>
                   {isOutOfStock ? 'Out of Stock' : `${getDiscount(price, originalPrice)}% OFF`}
                 </div>
@@ -383,7 +398,7 @@ export default function SingleProductPage({ product }: SingleProductPageProps) {
 
             {displayImages.length > 1 && (
               <div className="product-thumb-scroll flex w-full shrink-0 gap-2.5 overflow-x-auto pb-2 lg:max-h-[600px] lg:w-[84px] lg:flex-col lg:overflow-y-auto lg:pb-0">
-                {displayImages.map(image => {
+                {displayImages.map((image, index) => {
                   const isActive = activeThumb === image
                   return (
                     <button
@@ -397,7 +412,7 @@ export default function SingleProductPage({ product }: SingleProductPageProps) {
                       }`}
                       aria-label="Change product image"
                     >
-                      <img src={resolveImageUrl(image)} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
+                      <img src={sizedImageUrl(image, 160)} alt={`${product.name} – photo ${index + 1}`} loading="lazy" decoding="async" className="h-full w-full object-cover" />
                     </button>
                   )
                 })}
@@ -475,7 +490,7 @@ export default function SingleProductPage({ product }: SingleProductPageProps) {
                       >
                         <div className="h-14 w-full overflow-hidden rounded-lg">
                           {variant.imageUrl ? (
-                            <img src={resolveImageUrl(variant.imageUrl)} alt="" className="h-full w-full object-cover" />
+                            <img src={sizedImageUrl(variant.imageUrl, 160)} alt={`${product.name} in ${variant.colorName}`} className="h-full w-full object-cover" />
                           ) : (
                             <div className="h-full w-full" style={{ backgroundColor: variant.colorHex || '#ccc' }} />
                           )}
@@ -560,7 +575,18 @@ export default function SingleProductPage({ product }: SingleProductPageProps) {
                   </div>
                 </div>
 
-                {!isOutOfStock ? (
+                {isPrebooking ? (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs">
+                    <div className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-[#B45309]">
+                      <span className="inline-block h-2 w-2 rounded-full bg-[#B45309] animate-pulse" />
+                      Pre-booking open
+                    </div>
+                    <p className="mt-1 text-[#78350F]">
+                      {prebookingDispatchLabel ? `Expected dispatch: ${prebookingDispatchLabel}` : 'Dispatch timeline will be announced soon'}
+                    </p>
+                    {product.prebookingNote ? <p className="mt-0.5 text-[#78350F]/80">{product.prebookingNote}</p> : null}
+                  </div>
+                ) : !isOutOfStock ? (
                   <div className="flex items-center gap-1.5 text-xs font-medium">
                     <span className="inline-block h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
                     {stockQty < 10 ? (
@@ -593,7 +619,7 @@ export default function SingleProductPage({ product }: SingleProductPageProps) {
                   }}
                 >
                   <Zap className="h-5 w-5 fill-[#F5E6C8] text-[#F5E6C8]" />
-                  <span>{isOutOfStock ? 'Notify When Available' : 'BUY NOW'}</span>
+                  <span>{isOutOfStock ? 'Notify When Available' : isPrebooking ? 'PRE-BOOK NOW' : 'BUY NOW'}</span>
                 </button>
 
                 {!isOutOfStock && (
@@ -769,7 +795,7 @@ export default function SingleProductPage({ product }: SingleProductPageProps) {
               className="flex h-13 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#6B1110] to-[#8B1A1A] px-5 text-xs sm:text-sm font-extrabold uppercase tracking-wider text-white shadow-md active:scale-95 transition cursor-pointer"
             >
               <Zap className="h-4 w-4 fill-[#F5E6C8] text-[#F5E6C8]" />
-              <span>{isOutOfStock ? 'Notify Me' : 'BUY NOW'}</span>
+              <span>{isOutOfStock ? 'Notify Me' : isPrebooking ? 'PRE-BOOK' : 'BUY NOW'}</span>
             </button>
           </div>
         </div>

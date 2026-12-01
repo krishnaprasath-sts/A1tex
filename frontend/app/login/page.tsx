@@ -5,6 +5,7 @@ import FloatingActions from '@/components/ui/FloatingActions'
 import LoginPage from '@/components/account/LoginPage'
 
 export const metadata: Metadata = {
+  robots: { index: false, follow: false },
   title: 'Sign In | A1 TEX',
   description: 'Sign in to your A1 TEX account to manage orders, addresses, and wishlist.',
 }

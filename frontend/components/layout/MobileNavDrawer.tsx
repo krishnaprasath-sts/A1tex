@@ -132,6 +132,25 @@ export default function MobileNavDrawer({ isOpen, onClose, menuData, position = 
           </div>
         </div>
 
+        {/* Pre-booking shortcut */}
+        <Link
+          href="/pre-booking"
+          onClick={onClose}
+          className="mx-4 mt-3 flex items-center justify-between rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 no-underline"
+        >
+          <span className="text-[13px] font-extrabold uppercase tracking-[0.12em] text-[#B45309]">Pre-Booking</span>
+          <span className="text-[11px] font-semibold text-[#92400E]">Reserve upcoming weaves →</span>
+        </Link>
+
+        {/* Shop by audience */}
+        <div className="mx-4 mt-3 grid grid-cols-3 gap-2">
+          {[{ label: 'Women', href: '/women' }, { label: 'Men', href: '/men' }, { label: 'Kids', href: '/kids' }].map(l => (
+            <Link key={l.href} href={l.href} onClick={onClose} className="rounded-lg border border-[#E2E8F0] bg-white px-3 py-2.5 text-center text-[12px] font-extrabold uppercase tracking-[0.12em] text-[#0F172A] no-underline transition-colors hover:border-[#8B1A1A] hover:text-[#8B1A1A]">
+              {l.label}
+            </Link>
+          ))}
+        </div>
+
         {/* Category List */}
         <nav className="flex-1 overflow-y-auto overscroll-contain" aria-label="Categories">
           <ul className="py-2">

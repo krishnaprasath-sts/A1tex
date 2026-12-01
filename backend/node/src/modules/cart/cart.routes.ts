@@ -46,6 +46,7 @@ function mapCartItem(row: any) {
     productStock,
     productStatus: variant.status || product.status || 'active',
     enableBackInStockNotify: product.enableBackInStockNotify ?? false,
+    isPrebooking: Boolean(product.isPrebooking),
     weightKg: product.weightKg ? Number(product.weightKg) : null,
     createdAt: item.createdAt,
     updatedAt: item.updatedAt,
@@ -53,7 +54,7 @@ function mapCartItem(row: any) {
 }
 
 const includes = [
-  { model: Product, attributes: ['name', 'slug', 'price', 'originalPrice', 'stockQty', 'status', 'imageUrl', 'enableBackInStockNotify', 'weightKg'] },
+  { model: Product, attributes: ['name', 'slug', 'price', 'originalPrice', 'stockQty', 'status', 'imageUrl', 'enableBackInStockNotify', 'isPrebooking', 'weightKg'] },
   { model: ProductVariant, attributes: ['id', 'label', 'colorName', 'size', 'price', 'originalPrice', 'stockQty', 'status', 'imageUrl'] },
 ]
 
@@ -95,24 +96,24 @@ router.post('/', optionalGuestSession, asyncHandler(async (req, res) => {
 
   if (variantId) {
     const variant = await ProductVariant.findByPk(variantId, {
-      include: [{ model: Product, attributes: ['status', 'enableBackInStockNotify'] }],
+      include: [{ model: Product, attributes: ['status', 'enableBackInStockNotify', 'isPrebooking'] }],
     })
     if (!variant) throw new AppError(404, 'Variant not found')
     const v = variant.get({ plain: true }) as any
     if (v.status !== 'active' || (v.Product && v.Product.status !== 'active')) {
       throw new AppError(400, 'This variant is no longer available')
     }
-    const enableBackInStockNotify = v.Product?.enableBackInStockNotify ?? false
+    const enableBackInStockNotify = Boolean(v.Product?.enableBackInStockNotify || v.Product?.isPrebooking)
     let availableStock = v.stockQty
     if (!enableBackInStockNotify && availableStock < quantity) {
       throw new AppError(400, `Insufficient stock. Only ${availableStock} left.`)
     }
   } else {
-    const product = await Product.findByPk(productId, { attributes: ['status', 'enableBackInStockNotify', 'stockQty'] })
+    const product = await Product.findByPk(productId, { attributes: ['status', 'enableBackInStockNotify', 'isPrebooking', 'stockQty'] })
     if (!product) throw new AppError(404, 'Product not found')
     const p = product.get({ plain: true }) as any
     if (p.status !== 'active') throw new AppError(400, 'This product is no longer available')
-    if (!p.enableBackInStockNotify && p.stockQty < quantity) throw new AppError(400, `Insufficient stock. Only ${p.stockQty} left.`)
+    if (!(p.enableBackInStockNotify || p.isPrebooking) && p.stockQty < quantity) throw new AppError(400, `Insufficient stock. Only ${p.stockQty} left.`)
   }
 
   const whereClause: any = {
@@ -133,19 +134,19 @@ router.post('/', optionalGuestSession, asyncHandler(async (req, res) => {
     const newQty = existing.get('quantity') as number + quantity
     if (variantId) {
       const v = await ProductVariant.findByPk(variantId, {
-        include: [{ model: Product, attributes: ['enableBackInStockNotify'] }],
+        include: [{ model: Product, attributes: ['enableBackInStockNotify', 'isPrebooking'] }],
       })
       if (v) {
-        const enableBackInStockNotify = (v as any).Product?.enableBackInStockNotify ?? false
+        const enableBackInStockNotify = Boolean((v as any).Product?.enableBackInStockNotify || (v as any).Product?.isPrebooking)
         let availableStock = Number((v as any).stockQty)
         if (!enableBackInStockNotify && availableStock < newQty) {
           throw new AppError(400, `Insufficient stock. Only ${availableStock} left.`)
         }
       }
     } else {
-      const p = await Product.findByPk(productId, { attributes: ['enableBackInStockNotify', 'stockQty'] })
+      const p = await Product.findByPk(productId, { attributes: ['enableBackInStockNotify', 'isPrebooking', 'stockQty'] })
       if (p) {
-        const enableBackInStockNotify = p.getDataValue('enableBackInStockNotify')
+        const enableBackInStockNotify = Boolean(p.getDataValue('enableBackInStockNotify') || p.getDataValue('isPrebooking'))
         if (!enableBackInStockNotify && (p.get('stockQty') as number) < newQty) {
           throw new AppError(400, `Insufficient stock. Only ${p.get('stockQty')} left.`)
         }
@@ -191,18 +192,18 @@ router.put('/:id', optionalGuestSession, asyncHandler(async (req, res) => {
 
   if (plain.variantId) {
     const variant = await ProductVariant.findByPk(plain.variantId, {
-      include: [{ model: Product, attributes: ['enableBackInStockNotify'] }],
+      include: [{ model: Product, attributes: ['enableBackInStockNotify', 'isPrebooking'] }],
     })
     if (!variant) throw new AppError(404, 'Variant not found')
-    const enableBackInStockNotify = (variant as any).Product?.enableBackInStockNotify ?? false
+    const enableBackInStockNotify = Boolean((variant as any).Product?.enableBackInStockNotify || (variant as any).Product?.isPrebooking)
     let availableStock = Number((variant as any).stockQty)
     if (!enableBackInStockNotify && availableStock < quantity) {
       throw new AppError(400, `Insufficient stock. Only ${availableStock} left.`)
     }
   } else {
-    const product = await Product.findByPk(plain.productId, { attributes: ['enableBackInStockNotify', 'stockQty'] })
+    const product = await Product.findByPk(plain.productId, { attributes: ['enableBackInStockNotify', 'isPrebooking', 'stockQty'] })
     if (!product) throw new AppError(404, 'Product not found')
-    const enableBackInStockNotify = product.getDataValue('enableBackInStockNotify')
+    const enableBackInStockNotify = Boolean(product.getDataValue('enableBackInStockNotify') || product.getDataValue('isPrebooking'))
     if (!enableBackInStockNotify && (product.get('stockQty') as number) < quantity) {
       throw new AppError(400, `Insufficient stock. Only ${product.get('stockQty')} left.`)
     }

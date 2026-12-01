@@ -607,6 +607,12 @@ export async function runMigrations() {
 
   // products
   await safeAddColumn('products', 'low_stock_threshold', { type: DataTypes.INTEGER.UNSIGNED, allowNull: false, defaultValue: 10 })
+  // Pre-booking (reserve upcoming weaves)
+  await safeAddColumn('products', 'is_prebooking', { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false })
+  await safeAddColumn('products', 'prebooking_dispatch_date', { type: DataTypes.DATEONLY, allowNull: true })
+  // Dispatch lead time in days (replaces the fixed dispatch date; admin updates it as weaving progresses)
+  await safeAddColumn('products', 'prebooking_dispatch_days', { type: DataTypes.INTEGER.UNSIGNED, allowNull: true })
+  await safeAddColumn('products', 'prebooking_note', { type: DataTypes.STRING(255), allowNull: true })
   await safeAddColumn('products', 'meta_title', { type: DataTypes.STRING(255), allowNull: true })
   await safeAddColumn('products', 'meta_description', { type: DataTypes.TEXT, allowNull: true })
   await safeAddColumn('products', 'deleted_at', { type: DataTypes.DATE, allowNull: true })

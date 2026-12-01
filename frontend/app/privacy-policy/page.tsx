@@ -3,6 +3,8 @@ import Footer from '@/components/layout/Footer'
 
 export const metadata = {
   title: 'Privacy Policy | A1 TEX',
+  description: 'How A1 TEX collects, uses and protects your personal information when you shop with us.',
+  alternates: { canonical: '/privacy-policy' },
 }
 
 export default function PrivacyPolicyPage() {

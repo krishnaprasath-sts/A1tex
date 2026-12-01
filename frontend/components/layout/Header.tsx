@@ -16,12 +16,13 @@ import {
   Home,
   User,
   Store,
+  Sparkles,
 } from 'lucide-react'
 import MobileNavDrawer from '@/components/layout/MobileNavDrawer'
 import SearchBar from '@/components/ui/SearchBar'
 import LoginDropdown from '@/components/ui/LoginDropdown'
 import { fetchNavigation } from '@/lib/api/storefront'
-import { resolveImageUrl } from '@/lib/api/client'
+import { sizedImageUrl } from '@/lib/api/client'
 import type { MainCategory } from '@/lib/megaMenuData'
 import { useCart } from '@/components/cart/CartContext'
 import { useWishlist } from '@/components/wishlist/WishlistContext'
@@ -260,6 +261,16 @@ export default function Header() {
             className="flex items-center gap-0.5 xl:gap-1.5 overflow-x-auto whitespace-nowrap px-6 py-1 scrollbar-hide"
             style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
           >
+            <Link
+              href="/pre-booking"
+              onClick={() => setOpenMenu(null)}
+              className={`relative flex-shrink-0 py-2 px-3.5 text-[13px] xl:text-[14px] font-extrabold uppercase tracking-[0.08em] no-underline transition-all duration-200 rounded-md inline-flex items-center gap-1.5 ${
+                pathname.startsWith('/pre-booking') ? 'text-[#B45309] bg-amber-50' : 'text-[#B45309] hover:bg-amber-50'
+              }`}
+            >
+              <Sparkles size={14} strokeWidth={2.2} />
+              Pre-Book
+            </Link>
             {filteredMenuData.map(cat => {
               const isSale = cat.isSale || cat.label.toLowerCase().includes('sale') || cat.label.toLowerCase().includes('offer')
               const isHighlight = cat.isHighlighted
@@ -346,8 +357,10 @@ export default function Header() {
                                   {sub.imageUrl ? (
                                     <div className="w-24 h-28 xl:w-28 xl:h-32 rounded-xl border border-slate-200 shadow-xs bg-slate-50 overflow-hidden mb-2 transition-all duration-300 group-hover/card:scale-105 group-hover/card:shadow-md group-hover/card:border-[#8B1A1A]/40">
                                       <img
-                                        src={resolveImageUrl(sub.imageUrl)}
+                                        src={sizedImageUrl(sub.imageUrl, 320)}
                                         alt={sub.name}
+                                        loading="lazy"
+                                        decoding="async"
                                         className="w-full h-full object-cover"
                                       />
                                     </div>

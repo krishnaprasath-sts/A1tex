@@ -591,6 +591,36 @@ export function downloadDispatchedCodPendingInvoicesPdf() {
   return downloadBlob('/admin/orders/dispatched/cod-pending/invoices/pdf', `dispatched-cod-pending-invoices-${date}.pdf`)
 }
 
+export interface SalesDetailsExportParams {
+  status?: string
+  /** Calendar month as YYYY-MM */
+  month?: string
+  /** Inclusive date range as YYYY-MM-DD */
+  from?: string
+  to?: string
+}
+
+function salesDetailsFilename(p: SalesDetailsExportParams): string {
+  if (p.month) {
+    const [y, m] = p.month.split('-').map(Number)
+    const label = new Date(y, m - 1, 1).toLocaleString('en-IN', { month: 'short', year: 'numeric' })
+    return `Sales Details - ${label}.xlsx`
+  }
+  if (p.from || p.to) return `Sales Details - ${p.from || 'start'} to ${p.to || 'today'}.xlsx`
+  return 'Sales Details.xlsx'
+}
+
+export function downloadSalesDetailsExcel(params: string | SalesDetailsExportParams = {}) {
+  const p: SalesDetailsExportParams = typeof params === 'string' ? { status: params } : params
+  const query = new URLSearchParams()
+  if (p.status) query.set('status', p.status)
+  if (p.month) query.set('month', p.month)
+  if (p.from) query.set('from', p.from)
+  if (p.to) query.set('to', p.to)
+  const qs = query.toString()
+  return downloadBlob(`/admin/invoices/export/excel${qs ? `?${qs}` : ''}`, salesDetailsFilename(p))
+}
+
 /** Fetch a binary blob (PDF / Excel) with auth credentials and trigger browser download */
 export async function downloadBlob(path: string, filename: string) {
   const response = await fetch(`${apiBaseUrl}${path}`, { credentials: 'include' })
@@ -648,6 +678,149 @@ export function updateOrderPayment(
 export function resendOrderStatusEmail(id: number | string) {
   return apiFetch<{ ok: boolean; message: string }>(`/admin/orders/${id}/resend-status-email`, {
     method: 'POST',
+  })
+}
+
+// ─── Shiprocket API ─────────────────────────────────────────────
+
+export type ShiprocketParcel = {
+  weightKg: number
+  lengthCm: number
+  breadthCm: number
+  heightCm: number
+}
+
+/** One order line with the per-piece weight and packed size taken from its product. */
+export type ShiprocketParcelLine = {
+  productId: number | null
+  name: string
+  quantity: number
+  weightKg: number
+  lengthCm: number
+  breadthCm: number
+  heightCm: number
+  lineWeightKg: number
+  /** The product has no weight saved, so the store default was used. */
+  defaultWeight: boolean
+  /** The product is missing a dimension, so the store default was used. */
+  defaultSize: boolean
+}
+
+export type ShiprocketShipment = {
+  shipmentId: number | string
+  shiprocketOrderId: number | string | null
+  awb: string | null
+  courierName: string | null
+  status: string | null
+  labelUrl: string | null
+  pickupScheduledDate: string | null
+  pickupError: string | null
+  trackingUrl: string | null
+  bookedAt: string | null
+}
+
+/** Store-wide shipping method, chosen on the Shipping page. */
+export type ShippingMode = 'manual' | 'shiprocket'
+
+/** Connection check shown on the Shipping page. */
+export type ShiprocketStatus = {
+  mode: ShippingMode
+  /** Credentials are present on the API server. */
+  configured: boolean
+  /** Login worked and the pickup location was found. */
+  connected: boolean
+  pickupLocation: string | null
+  pickupPincode: string | null
+  /** False when the pickup address still needs phone verification in Shiprocket. */
+  pickupVerified?: boolean | null
+  walletBalance: number | null
+  /** Shiprocket works but something needs attention, e.g. an unverified pickup address. */
+  warning?: string | null
+  error: string | null
+}
+
+export type ShiprocketSummary = {
+  configured: boolean
+  storeMode: ShippingMode
+  /** What the customer chose and paid for shipping at checkout. */
+  customerShipping: { amount: number; option: string | null }
+  orderStatus: string
+  canBook: boolean
+  canCancel: boolean
+  cod: boolean
+  /** What the booking form starts with. */
+  parcel: ShiprocketParcel
+  /** The parcel worked out from the weight and size saved on each product. */
+  productParcel: ShiprocketParcel & { volumetricKg: number; chargeableKg: number }
+  parcelLines: ShiprocketParcelLine[]
+  defaultPiece: ShiprocketParcel
+  shipment: ShiprocketShipment | null
+  cancelError: string | null
+  warnings?: string[]
+}
+
+export type ShiprocketCourier = {
+  courierId: number
+  name: string
+  rate: number
+  freightCharge: number
+  codCharge: number
+  etd: string
+  estimatedDays: string
+  rating: number
+  isSurface: boolean
+  recommended: boolean
+}
+
+export type ShiprocketTracking = {
+  awb: string
+  status: string
+  etd: string
+  trackUrl: string
+  scans: Array<{ date: string; activity: string; location: string }>
+}
+
+// Shiprocket calls go out to their API, so allow far longer than the default 8 s.
+const SHIPROCKET_TIMEOUT_MS = 90_000
+
+export function getShiprocketStatus() {
+  return apiFetch<ShiprocketStatus>('/admin/shiprocket/status', { timeoutMs: SHIPROCKET_TIMEOUT_MS })
+}
+
+export function getShiprocketSummary(id: number | string) {
+  return apiFetch<ShiprocketSummary>(`/admin/orders/${id}/shiprocket`)
+}
+
+export function getShiprocketRates(id: number | string, parcel: ShiprocketParcel) {
+  return apiFetch<{ couriers: ShiprocketCourier[]; pickupPincode: string; pickupLocation: string; deliveryPincode: string; cod: boolean }>(
+    `/admin/orders/${id}/shiprocket/rates`,
+    { method: 'POST', body: JSON.stringify(parcel), timeoutMs: SHIPROCKET_TIMEOUT_MS },
+  )
+}
+
+export function bookShiprocketShipment(id: number | string, payload: ShiprocketParcel & { courierId: number }) {
+  return apiFetch<ShiprocketSummary>(`/admin/orders/${id}/shiprocket/book`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+    timeoutMs: SHIPROCKET_TIMEOUT_MS,
+  })
+}
+
+export function getShiprocketLabel(id: number | string) {
+  return apiFetch<{ labelUrl: string }>(`/admin/orders/${id}/shiprocket/label`, {
+    method: 'POST',
+    timeoutMs: SHIPROCKET_TIMEOUT_MS,
+  })
+}
+
+export function getShiprocketTracking(id: number | string) {
+  return apiFetch<ShiprocketTracking>(`/admin/orders/${id}/shiprocket/tracking`, { timeoutMs: SHIPROCKET_TIMEOUT_MS })
+}
+
+export function cancelShiprocketShipment(id: number | string) {
+  return apiFetch<ShiprocketSummary>(`/admin/orders/${id}/shiprocket/cancel`, {
+    method: 'POST',
+    timeoutMs: SHIPROCKET_TIMEOUT_MS,
   })
 }
 

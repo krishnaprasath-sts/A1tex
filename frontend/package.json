@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev -H 0.0.0.0",
+    "dev": "next dev",
     "dev:api": "npm --prefix backend/node run dev",
     "dev:admin": "npm --prefix backend/panel run dev",
     "db:migrate": "npm --prefix backend/node run db:migrate",

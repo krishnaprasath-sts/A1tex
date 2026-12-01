@@ -15,6 +15,7 @@ export type ServerCartItem = {
   size: string | null
   variantLabel: string | null
   productStock: number
+  isPrebooking?: boolean
   productStatus: string
   enableBackInStockNotify?: boolean
   weightKg?: number | null

@@ -57,6 +57,8 @@ interface ShippingPopupProps {
   currentState: string
   pincode?: string
   subtotal: number
+  /** Cart pieces — shipping scales per saree (base covers 1, each extra adds half). */
+  items?: Array<{ productId?: number; weight?: number | null; quantity: number }>
   selectedCourierCode: string
   onSelectCourier: (courier: CourierOption) => void
   onConfirmProceed: () => void
@@ -69,11 +71,13 @@ export default function ShippingPopup({
   currentState,
   pincode,
   subtotal,
+  items,
   selectedCourierCode,
   onSelectCourier,
   onConfirmProceed,
   isProcessing = false,
 }: ShippingPopupProps) {
+  const totalPieces = (items || []).reduce((sum, i) => sum + Math.max(1, Number(i.quantity) || 1), 0) || 1
   const [activeState, setActiveState] = useState(currentState || 'Tamil Nadu')
   const [isChangingState, setIsChangingState] = useState(false)
   const [couriers, setCouriers] = useState<CourierOption[]>([])
@@ -111,6 +115,7 @@ export default function ShippingPopup({
             body: JSON.stringify({
               pincode: pincode || undefined,
               state: activeState,
+              items: (items || []).map(i => ({ productId: i.productId, weight: i.weight ?? 0.5, quantity: i.quantity })),
               subtotal,
               cod: false,
             }),
@@ -145,7 +150,7 @@ export default function ShippingPopup({
                 amount: number
                 estimatedDays: string
               }>
-            }>(`/storefront/shipping-charge?state=${encodeURIComponent(activeState)}`)
+            }>(`/storefront/shipping-charge?state=${encodeURIComponent(activeState)}&qty=${totalPieces}&subtotal=${subtotal}`)
 
             if (cancelled) return
             if (chargeRes.rates && chargeRes.rates.length > 0) {

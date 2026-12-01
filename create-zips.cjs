@@ -96,6 +96,10 @@ async function main() {
   }
   await zipFiles(backendItems, path.join(rootDir, '1-backend-build.zip'));
 
+  // 1b. Backend Code-Only Zip (excluding uploads directory for fast deployment)
+  const backendCodeOnlyItems = backendItems.filter(item => item.dest !== 'uploads');
+  await zipFiles(backendCodeOnlyItems, path.join(rootDir, '1-backend-code-only.zip'));
+
   // 2. Admin Panel Build Zip (Vite React static distribution + .htaccess for SPA routing)
   const panelDist = path.join(rootDir, 'backend/panel/dist');
   await zipDirectory(panelDist, path.join(rootDir, '2-admin-panel-build.zip'));
@@ -104,11 +108,16 @@ async function main() {
   const frontendDeployDir = path.join(rootDir, 'frontend/frontend-deploy');
   await zipDirectory(frontendDeployDir, path.join(rootDir, '3-frontend-build.zip'));
 
+  // 3b. Frontend Code-Only Zip (.next build + server.js + .htaccess + .env; no node_modules, no public images)
+  await zipDirectory(frontendDeployDir, path.join(rootDir, '3-frontend-code-only.zip'), ['node_modules/**', 'public/**']);
+
   console.log('\n========================================================');
-  console.log('ALL 3 WEBUZO BUILDS PACKAGED AND READY IN:');
-  console.log('1. ' + path.join(rootDir, '1-backend-build.zip'));
+  console.log('ALL WEBUZO BUILDS PACKAGED AND READY IN:');
+  console.log('1. ' + path.join(rootDir, '1-backend-build.zip') + ' (Full with uploads)');
+  console.log('1b. ' + path.join(rootDir, '1-backend-code-only.zip') + ' (Code only - fast upload)');
   console.log('2. ' + path.join(rootDir, '2-admin-panel-build.zip'));
-  console.log('3. ' + path.join(rootDir, '3-frontend-build.zip'));
+  console.log('3. ' + path.join(rootDir, '3-frontend-build.zip') + ' (Full with node_modules)');
+  console.log('3b. ' + path.join(rootDir, '3-frontend-code-only.zip') + ' (Code only - fast upload)');
   console.log('========================================================');
 }
 

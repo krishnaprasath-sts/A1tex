@@ -4,6 +4,8 @@ import Image from 'next/image'
 
 export const metadata = {
   title: 'Our Story | A1 TEX',
+  description: 'The story of A1 TEX and elampillai_silks: sarees woven in Elampillai, Salem, and sent to customers across India.',
+  alternates: { canonical: '/about' },
 }
 
 export default function AboutPage() {

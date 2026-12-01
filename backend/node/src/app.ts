@@ -9,6 +9,7 @@ import morgan from 'morgan'
 import { env } from './config/env.js'
 import routes from './routes/index.js'
 import { errorHandler } from './middleware/error-handler.js'
+import { serveResizedUpload } from './middleware/resized-upload.js'
 import { initAssociations } from './models/index.js'
 
 initAssociations()
@@ -57,6 +58,7 @@ app.use(cors({
     return callback(new Error(`CORS blocked for origin: ${origin}`))
   },
   credentials: true,
+  maxAge: 86400,
 }))
 
 function createAuthLimiter(message: string, limit: number, windowMinutes = 15) {
@@ -112,5 +114,5 @@ app.use('/uploads', (req, res, next) => {
   }
   res.setHeader('Cache-Control', 'public, max-age=604800, immutable')
   next()
-}, express.static(path.resolve(process.cwd(), 'uploads'), { maxAge: '7d', etag: true }))
+}, serveResizedUpload, express.static(path.resolve(process.cwd(), 'uploads'), { maxAge: '7d', etag: true }))
 app.use(errorHandler)

@@ -131,28 +131,35 @@ export async function fetchCategoryBySlug(slug: string) {
   return null
 }
 
-export async function fetchProducts(opts: {
+export type ProductListQuery = {
   category?: string
   categoryId?: number
   section?: string
   gender?: string
   search?: string
-} = {}): Promise<StorefrontProduct[]> {
+  prebooking?: boolean
+}
+
+/** API address of a product list. Of section, gender, category id and category name, only the first one given is used. */
+export function productsPath(opts: ProductListQuery = {}): string {
+  const params = new URLSearchParams()
+  if (opts.section) params.set('section', opts.section)
+  else if (opts.gender) params.set('gender', opts.gender)
+  else if (opts.categoryId) params.set('categoryId', String(opts.categoryId))
+  else if (opts.category && opts.category !== 'All') params.set('category', opts.category)
+  if (opts.search) params.set('search', opts.search)
+  if (opts.prebooking) params.set('prebooking', '1')
+  const qs = params.toString()
+  return `/storefront/products${qs ? `?${qs}` : ''}`
+}
+
+export async function fetchProducts(opts: ProductListQuery = {}): Promise<StorefrontProduct[]> {
   const cacheKey = `prods_${JSON.stringify(opts)}`
   const cached = getCached<StorefrontProduct[]>(cacheKey)
   if (cached) return cached
 
   try {
-    const params = new URLSearchParams()
-    if (opts.section) params.set('section', opts.section)
-    else if (opts.gender) params.set('gender', opts.gender)
-    else if (opts.categoryId) params.set('categoryId', String(opts.categoryId))
-    else if (opts.category && opts.category !== 'All') params.set('category', opts.category)
-    if (opts.search) params.set('search', opts.search)
-    const qs = params.toString()
-    const data = await apiFetch<{ products: StorefrontProduct[] }>(
-      `/storefront/products${qs ? `?${qs}` : ''}`,
-    )
+    const data = await apiFetch<{ products: StorefrontProduct[] }>(productsPath(opts))
     const prods = data.products || []
     return setCache(cacheKey, prods, 30000)
   } catch {

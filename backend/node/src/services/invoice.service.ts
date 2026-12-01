@@ -3,6 +3,36 @@ import { Invoice, Order, OrderItem, Customer, Coupon } from '../models/index.js'
 import { getCompanyInfo, invalidateCompanyCache } from './settings.service.js'
 import { sendInvoiceEmail } from './email.service.js'
 
+export interface InvoicePeriodFilter {
+  /** Calendar month in YYYY-MM form, e.g. 2026-10 */
+  month?: string
+  /** Inclusive start date in YYYY-MM-DD form */
+  from?: string
+  /** Inclusive end date in YYYY-MM-DD form */
+  to?: string
+}
+
+/** Resolves month/from/to into an inclusive [start, end] date-only range (YYYY-MM-DD). */
+export function resolveInvoicePeriod(filter: InvoicePeriodFilter): { start: string; end: string } | null {
+  if (filter.month && /^\d{4}-\d{2}$/.test(filter.month)) {
+    const [y, m] = filter.month.split('-').map(Number)
+    const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate()
+    return { start: `${filter.month}-01`, end: `${filter.month}-${String(lastDay).padStart(2, '0')}` }
+  }
+  if (filter.from || filter.to) {
+    return {
+      start: filter.from || '1970-01-01',
+      end: filter.to || '9999-12-31',
+    }
+  }
+  return null
+}
+
+function applyInvoicePeriod(where: any, period: { start: string; end: string } | null) {
+  if (!period) return
+  where.invoiceDate = { [Op.between]: [period.start, period.end] }
+}
+
 export async function generateInvoiceNumber(): Promise<string> {
   const company = await getCompanyInfo()
   const prefix = company.invoicePrefix || 'INV'
@@ -112,10 +142,11 @@ export async function listInvoices(params: {
   perPage: number
   search?: string
   status?: string
-}) {
+} & InvoicePeriodFilter) {
   const { page, perPage, search, status } = params
   const where: any = {}
   if (status) where.status = status
+  applyInvoicePeriod(where, resolveInvoicePeriod(params))
 
   if (search) {
     where[Op.or as any] = [
@@ -143,6 +174,71 @@ export async function listInvoices(params: {
     perPage,
     totalPages: Math.ceil(total / perPage),
   }
+}
+
+export async function getInvoicesForSalesDetailsExport(params: {
+  search?: string
+  status?: string
+} & InvoicePeriodFilter) {
+  const { search, status } = params
+  const period = resolveInvoicePeriod(params)
+  const where: any = {}
+  if (status) where.status = status
+  applyInvoicePeriod(where, period)
+
+  if (search) {
+    where[Op.or as any] = [
+      { invoiceNumber: { [Op.like]: `%${search}%` } },
+    ]
+  }
+
+  const invoiceRows = await Invoice.findAll({
+    where,
+    include: [
+      {
+        model: Order,
+        include: [
+          { model: OrderItem, as: 'items' },
+          { model: Customer },
+        ],
+      },
+    ],
+    // Sales register must read chronologically: oldest invoice first, numbers ascending.
+    order: [['invoiceDate', 'ASC'], ['id', 'ASC']],
+  })
+
+  if (invoiceRows.length > 0) {
+    return invoiceRows.map(r => r.get({ plain: true }))
+  }
+
+  // A period filter with no invoices means an empty report, not a fallback to orders.
+  if (period) return []
+
+  // Fallback: If no invoices have been generated yet, fetch orders directly
+  const orderWhere: any = {}
+  if (status === 'paid') orderWhere.paymentStatus = 'paid'
+  else if (status === 'cancelled') orderWhere.status = 'cancelled'
+
+  const orders = await Order.findAll({
+    where: orderWhere,
+    include: [
+      { model: OrderItem, as: 'items' },
+      { model: Customer },
+    ],
+    order: [['createdAt', 'ASC'], ['id', 'ASC']],
+    limit: 5000,
+  })
+
+  return orders.map(order => {
+    const plainOrder = order.get({ plain: true }) as any
+    return {
+      id: plainOrder.id,
+      invoiceNumber: plainOrder.orderNumber,
+      invoiceDate: plainOrder.createdAt ? new Date(plainOrder.createdAt).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10),
+      status: plainOrder.paymentStatus === 'paid' ? 'paid' : (plainOrder.status === 'cancelled' ? 'cancelled' : 'unpaid'),
+      Order: plainOrder,
+    }
+  })
 }
 
 export async function bulkGenerateInvoices(orderIds: number[]) {

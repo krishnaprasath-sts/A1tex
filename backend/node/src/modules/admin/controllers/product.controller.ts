@@ -57,6 +57,11 @@ export const productCreateSchema = z.object({
   featured: z.boolean().optional().default(false),
   isNew: z.boolean().optional().default(false),
   isBestSeller: z.boolean().optional().default(false),
+  isPrebooking: z.boolean().optional().default(false),
+  prebookingDispatchDate: z.union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.null()]).optional(),
+  /** Dispatch lead time in days from the order date (1–365). */
+  prebookingDispatchDays: z.union([z.number().int().min(1).max(365), z.null()]).optional(),
+  prebookingNote: z.union([z.string().max(255), z.null()]).optional(),
   sortOrder: z.number().int().min(0, 'Sort order must be 0 or greater.').optional().default(0),
   gstRate: z.union([z.number().min(0).max(100), z.null()]).optional().default(5.00),
   weightKg: z.union([z.number().min(0), z.null()]).optional(),
@@ -72,6 +77,9 @@ export const productCreateSchema = z.object({
   colorName: z.union([z.string().min(1, 'Color name must be at least 1 character.').max(80, 'Color name cannot exceed 80 characters.'), z.null()]).optional(),
   colorHex: z.union([z.string().regex(/^#[0-9A-Fa-f]{3,8}$/), z.null()]).optional(),
   size: z.union([z.string().max(40), z.null()]).optional(),
+  // Multi-size create: one variant per size (same color / price / image). Stock per size optional.
+  sizes: z.union([z.array(z.string().trim().min(1).max(40)).max(12), z.null()]).optional(),
+  sizeStock: z.union([z.record(z.string(), z.number().int().min(0)), z.null()]).optional(),
   sku: z.union([z.string().max(120), z.null()]).optional(),
   lowStockThreshold: z.number().int().min(0).optional().default(10),
   variantImageUrl: z.union([z.string().max(255), z.null()]).optional(),
@@ -84,6 +92,9 @@ export const variantCreateSchema = z.object({
   colorName: z.union([z.string().min(1, 'Color name must be at least 1 character.').max(80, 'Color name cannot exceed 80 characters.'), z.null()]).optional(),
   colorHex: z.union([z.string().regex(/^#[0-9A-Fa-f]{3,8}$/), z.null()]).optional(),
   size: z.union([z.string().max(40), z.null()]).optional(),
+  // Multi-size create: one variant per size (same color / price / image). Stock per size optional.
+  sizes: z.union([z.array(z.string().trim().min(1).max(40)).max(12), z.null()]).optional(),
+  sizeStock: z.union([z.record(z.string(), z.number().int().min(0)), z.null()]).optional(),
   sku: z.union([z.string().max(120), z.null()]).optional(),
   price: z.union([z.number().min(0, 'Price cannot be negative.'), z.null()]).optional(),
   originalPrice: z.union([z.number().min(0, 'Original price cannot be negative.'), z.null()]).optional(),
@@ -153,6 +164,44 @@ function normalizeVariantPart(value: unknown) {
   return String(value ?? '').trim().toLowerCase()
 }
 
+/**
+ * Resolve the list of sizes to create from a create payload.
+ * `sizes[]` (multi-select) wins over the legacy single `size`. Duplicates are removed
+ * case-insensitively while preserving the first spelling. Returns [null] when no size given.
+ */
+function resolveSizeList(body: { size?: string | null; sizes?: string[] | null }): Array<string | null> {
+  const raw: Array<string | null> = Array.isArray(body.sizes) && body.sizes.length > 0 ? body.sizes : [body.size ?? null]
+  const seen = new Set<string>()
+  const out: Array<string | null> = []
+  for (const item of raw) {
+    const trimmed = item == null ? '' : String(item).trim()
+    if (!trimmed) continue
+    const key = trimmed.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(trimmed)
+  }
+  return out.length > 0 ? out : [null]
+}
+
+function stockForSize(body: { stockQty?: number; sizeStock?: Record<string, number> | null }, size: string | null): number {
+  if (size && body.sizeStock && typeof body.sizeStock === 'object') {
+    const direct = body.sizeStock[size]
+    if (typeof direct === 'number' && Number.isFinite(direct)) return Math.max(0, Math.floor(direct))
+    const key = Object.keys(body.sizeStock).find(k => k.trim().toLowerCase() === size.toLowerCase())
+    if (key != null && Number.isFinite(body.sizeStock[key])) return Math.max(0, Math.floor(body.sizeStock[key]))
+  }
+  return Math.max(0, Math.floor(Number(body.stockQty ?? 0)) || 0)
+}
+
+function skuForSize(baseSku: string | null | undefined, size: string | null, multi: boolean): string | null {
+  const base = String(baseSku ?? '').trim()
+  if (!base) return null
+  if (!multi || !size) return base
+  const suffix = size.toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+  return `${base}-${suffix}`.slice(0, 120)
+}
+
 async function assertUniqueVariantCombination(productId: number, body: { colorName?: string | null; size?: string | null }, excludeVariantId?: number) {
   const siblings = await ProductVariant.findAll({ where: { productId } })
   const nextColor = normalizeVariantPart(body.colorName)
@@ -183,16 +232,25 @@ export const createProductVariant = async (req: Request, res: Response) => {
   const product = await Product.findByPk(productId)
   if (!product) throw new AppError(404, 'Product not found')
 
-  const count = await ProductVariant.count({ where: { productId } })
-  if (count >= 12) throw new AppError(422, 'Maximum 12 variants allowed per product')
-
   const body = variantCreateSchema.parse(req.body)
-  await assertUniqueVariantCombination(productId, body)
+  const sizeList = resolveSizeList(body)
+  const multi = sizeList.length > 1
 
-  const result = await sequelize.transaction(async (t) => {
-    if (body.sku) {
-      const existing = await ProductVariant.findOne({ where: { sku: body.sku }, transaction: t })
-      if (existing) throw new AppError(422, 'SKU already exists')
+  const count = await ProductVariant.count({ where: { productId } })
+  if (count + sizeList.length > 12) {
+    throw new AppError(422, `Maximum 12 variants allowed per product (existing ${count}, trying to add ${sizeList.length}).`)
+  }
+
+  for (const size of sizeList) {
+    await assertUniqueVariantCombination(productId, { colorName: body.colorName, size })
+  }
+
+  const created = await sequelize.transaction(async (t) => {
+    const skus = sizeList.map(size => skuForSize(body.sku, size, multi))
+    for (const sku of skus) {
+      if (!sku) continue
+      const existing = await ProductVariant.findOne({ where: { sku }, transaction: t })
+      if (existing) throw new AppError(422, `SKU "${sku}" already exists`)
     }
 
     const shouldBeDefault = count === 0 || body.isDefault
@@ -200,41 +258,49 @@ export const createProductVariant = async (req: Request, res: Response) => {
       await ProductVariant.update({ isDefault: false }, { where: { productId }, transaction: t })
     }
 
-    const variantLabel = body.label || String(body.colorName || body.size || '').trim() || 'Default'
-    const variant = await ProductVariant.create({
-      productId,
-      variantType: body.variantType,
-      label: variantLabel,
-      colorName: body.colorName,
-      colorHex: body.colorHex,
-      size: body.size || null,
-      sizes: null,
-      sku: body.sku || generateSku(),
-      price: body.price,
-      originalPrice: body.originalPrice,
-      stockQty: body.stockQty,
-      sizeStock: null,
-      lowStockThreshold: body.lowStockThreshold,
-      imageUrl: body.imageUrl,
-      isDefault: shouldBeDefault,
-      status: body.status,
-      sortOrder: body.sortOrder,
-    }, { transaction: t })
+    const variants: any[] = []
+    for (let i = 0; i < sizeList.length; i++) {
+      const size = sizeList[i]
+      const variantLabel = body.label && !multi
+        ? body.label
+        : [String(body.colorName || '').trim(), String(size || '').trim()].filter(Boolean).join(' / ') || 'Default'
+      const variant = await ProductVariant.create({
+        productId,
+        variantType: body.variantType,
+        label: variantLabel,
+        colorName: body.colorName,
+        colorHex: body.colorHex,
+        size,
+        sizes: null,
+        sku: skus[i] || generateSku(),
+        price: body.price,
+        originalPrice: body.originalPrice,
+        stockQty: stockForSize(body, size),
+        sizeStock: null,
+        lowStockThreshold: body.lowStockThreshold,
+        gstRate: typeof body.gstRate === 'number' ? body.gstRate : 5.00,
+        imageUrl: body.imageUrl,
+        isDefault: shouldBeDefault && i === 0,
+        status: body.status,
+        sortOrder: (body.sortOrder || 0) + i,
+      }, { transaction: t })
+      variants.push(variant)
+    }
 
     await updateProductStock(productId, { transaction: t })
 
-    return variant
+    return variants
   })
 
   await writeAuditLog({
     adminId: adminId(req),
     action: 'CREATE',
     entity: 'product_variant',
-    entityId: String(result.getDataValue('id')),
+    entityId: created.map(v => String(v.getDataValue('id'))).join(','),
     details: body
   })
 
-  res.status(201).json({ item: result })
+  res.status(201).json({ item: created[0], items: created })
 }
 
 export const getProductVariantById = async (req: Request, res: Response) => {
@@ -1045,49 +1111,61 @@ export const reorderProductImages = async (req: Request, res: Response) => {
 export const createProduct = async (req: Request, res: Response) => {
   const body = productCreateSchema.parse(req.body)
   const slug = body.slug && body.slug.trim() ? slugify(body.slug) : slugify(body.name)
-  const productPayload = { ...body, slug }
+  const { sizes: _sizes, sizeStock: _sizeStock, ...productFields } = body
+  const productPayload = { ...productFields, slug }
+  const sizeList = resolveSizeList(body)
+  const multi = sizeList.length > 1
 
   const result = await sequelize.transaction(async (t) => {
     if (body.code) {
       const existingCode = await Product.findOne({ where: { code: body.code.trim() }, transaction: t })
       if (existingCode) throw new AppError(422, `Product code "${body.code}" already exists.`)
     }
-    if (body.sku) {
-      const existingSku = await ProductVariant.findOne({ where: { sku: body.sku.trim() }, transaction: t })
-      if (existingSku) throw new AppError(422, `SKU "${body.sku}" already exists.`)
+    const skus = sizeList.map(size => skuForSize(body.sku, size, multi))
+    for (const sku of skus) {
+      if (!sku) continue
+      const existingSku = await ProductVariant.findOne({ where: { sku }, transaction: t })
+      if (existingSku) throw new AppError(422, `SKU "${sku}" already exists.`)
     }
 
     const product = await Product.create(productPayload, { transaction: t })
-
-    const variant = await ProductVariant.create({
-      productId: product.getDataValue('id'),
-      variantType: body.variantType || 'color',
-      label: body.variantLabel || 'Default',
-      colorName: body.colorName || null,
-      colorHex: body.colorHex || null,
-      size: body.size || null,
-      sizes: null,
-      sku: body.sku || generateSku(),
-      price: body.price,
-      originalPrice: body.originalPrice || null,
-      stockQty: body.stockQty || 0,
-      lowStockThreshold: body.lowStockThreshold ?? 10,
-      gstRate: typeof body.gstRate === 'number' ? body.gstRate : 5.00,
-      imageUrl: body.variantImageUrl || null,
-      isDefault: true,
-      status: 'active',
-      sortOrder: 0,
-    }, { transaction: t })
-
     const galleryImages = body.variantImages || []
-    for (let i = 0; i < galleryImages.length; i++) {
-      await VariantImage.create({
-        variantId: variant.getDataValue('id'),
-        imageUrl: galleryImages[i],
+
+    for (let i = 0; i < sizeList.length; i++) {
+      const size = sizeList[i]
+      const label = multi
+        ? ([String(body.colorName || '').trim(), String(size || '').trim()].filter(Boolean).join(' / ') || 'Default')
+        : (body.variantLabel || 'Default')
+      const variant = await ProductVariant.create({
+        productId: product.getDataValue('id'),
+        variantType: body.variantType || 'color',
+        label,
+        colorName: body.colorName || null,
+        colorHex: body.colorHex || null,
+        size,
+        sizes: null,
+        sku: skus[i] || generateSku(),
+        price: body.price,
+        originalPrice: body.originalPrice || null,
+        stockQty: stockForSize(body, size),
+        lowStockThreshold: body.lowStockThreshold ?? 10,
+        gstRate: typeof body.gstRate === 'number' ? body.gstRate : 5.00,
+        imageUrl: body.variantImageUrl || null,
+        isDefault: i === 0,
+        status: 'active',
         sortOrder: i,
       }, { transaction: t })
+
+      for (let g = 0; g < galleryImages.length; g++) {
+        await VariantImage.create({
+          variantId: variant.getDataValue('id'),
+          imageUrl: galleryImages[g],
+          sortOrder: g,
+        }, { transaction: t })
+      }
     }
 
+    await updateProductStock(product.getDataValue('id'), { transaction: t })
     await Product.update({ hasVariants: true }, { where: { id: product.getDataValue('id') }, transaction: t })
 
     return product

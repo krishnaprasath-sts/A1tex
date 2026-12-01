@@ -109,7 +109,7 @@ export default function ResourceFormPage({ config }: { config: ResourceConfig })
         <button
           type="button"
           onClick={() => navigate(config.path)}
-          className="inline-flex items-center gap-2 rounded border border-[var(--line)] px-4 py-2 text-sm font-bold text-[var(--gold)] transition-colors hover:bg-[var(--burgundy-soft)]"
+          className="inline-flex items-center gap-2 rounded-full border border-[var(--line)] px-4 py-2 text-sm font-semibold text-[var(--text)] transition-colors hover:bg-[var(--burgundy-soft)]"
         >
           <ArrowLeft className="h-4 w-4" />
           Back to {config.title}
@@ -125,7 +125,7 @@ export default function ResourceFormPage({ config }: { config: ResourceConfig })
         <button
           type="button"
           onClick={() => navigate(config.path)}
-          className="inline-flex items-center gap-2 rounded border border-[var(--line)] px-3 py-2 text-sm font-semibold text-[var(--gold)] transition-colors hover:bg-[var(--burgundy-soft)]"
+          className="inline-flex items-center gap-2 rounded-full border border-[var(--line)] px-3 py-2 text-sm font-semibold text-[var(--text)] transition-colors hover:bg-[var(--burgundy-soft)]"
         >
           <ArrowLeft className="h-4 w-4" />
           <span className="hidden sm:inline">Back to {config.title}</span>
@@ -155,10 +155,10 @@ export default function ResourceFormPage({ config }: { config: ResourceConfig })
               {isEdit ? <Check className="h-5 w-5" /> : <Plus className="h-5 w-5" />}
             </div>
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-[var(--burgundy)]">
+              <p className="text-[12.5px] text-[var(--muted)]">
                 {config.eyebrow}
               </p>
-              <h1 className="font-display text-2xl font-semibold text-[var(--gold)] md:text-3xl">
+              <h1 className="text-[22px] font-bold tracking-[-0.02em] text-[var(--text)]">
                 {isEdit ? 'Update' : 'Create'} {singular}
               </h1>
             </div>
@@ -184,7 +184,7 @@ export default function ResourceFormPage({ config }: { config: ResourceConfig })
                   className={`${isFullWidth ? 'md:col-span-2' : ''} ${isBoolean ? 'flex flex-col justify-end' : 'space-y-2'}`}
                 >
                   {!isBoolean ? (
-                    <label className="block text-xs font-bold uppercase tracking-[0.16em] text-[var(--muted)]">
+                    <label className="block text-[12.5px] font-semibold text-[var(--text)]">
                       {field.label}
                       {field.required ? (
                         <span className="ml-1 text-red-400">*</span>
@@ -209,14 +209,14 @@ export default function ResourceFormPage({ config }: { config: ResourceConfig })
             <button
               type="button"
               onClick={() => navigate(config.path)}
-              className="rounded border border-[var(--line)] px-5 py-2.5 text-sm font-bold text-[var(--gold)] transition-colors hover:bg-[var(--burgundy-soft)]"
+              className="rounded-full border border-[var(--line)] px-5 py-2.5 text-sm font-semibold text-[var(--text)] transition-colors hover:bg-[var(--burgundy-soft)]"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saveMutation.isPending}
-              className="inline-flex items-center justify-center gap-2 rounded bg-[var(--gold)] px-6 py-2.5 text-sm font-bold uppercase tracking-[0.14em] text-white transition-colors hover:opacity-90 disabled:opacity-70"
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-[var(--burgundy)] px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:opacity-90 disabled:opacity-70"
             >
               {saveMutation.isPending ? (
                 <Loader2 className="h-4 w-4 animate-spin" />

@@ -188,6 +188,10 @@ export default function CartDrawer() {
                     return null
                   })()}
 
+                  {item.isPrebooking ? (
+                    <p className="mt-1 text-[11px] font-bold uppercase tracking-wider text-amber-700">Pre-booking · ships when ready</p>
+                  ) : null}
+
                   {item.stock != null && item.stock <= 5 ? (
                     <p className={`mt-1 text-[11px] font-medium ${
                       item.stock === 0 ? 'text-red-500' : 'text-amber-600'

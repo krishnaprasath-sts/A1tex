@@ -5,6 +5,13 @@ import { AlertTriangle, ArrowLeft, Check, CheckCircle2, ChevronRight, ClipboardC
 import { apiBaseUrl, generateInvoice, getInvoice, getOrderDetail, transitionOrderStatus, updateOrderPayment, resolveImageUrl, apiFetch, downloadBlob, sendRecoveryEmail, listResource, resendOrderStatusEmail } from '../services/api'
 import { displayValue } from './ResourceShared'
 import { useAdminAuth } from '../contexts/AdminAuthContext'
+import ShippingSection from '../components/ShippingSection'
+
+// Manual shipping form: every label stays on one line and every control is the same height,
+// so the four fields line up whatever the screen width.
+const shipLabelClass = 'mb-1.5 flex items-baseline gap-1.5 whitespace-nowrap text-[12.5px] font-semibold text-[var(--muted)]'
+const shipOptionalClass = 'font-medium normal-case tracking-normal opacity-70'
+const shipInputClass = 'admin-input h-[42px] w-full'
 
 const pipelineStages = [
   { key: 'pending', label: 'Pending', Icon: Clock },
@@ -55,10 +62,24 @@ export default function OrderDetailPage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const backStage = searchParams.get('from') || 'pending'
+  const backPage = searchParams.get('page') || (typeof window !== 'undefined' ? sessionStorage.getItem(`orders_page_${backStage}`) || '1' : '1')
+  const backSearch = searchParams.get('q') || ''
   const queryClient = useQueryClient()
   const { hasPermission } = useAdminAuth()
   const canManageInvoices = hasPermission('manage_invoices')
   const canTransitionOrders = hasPermission('transition_orders')
+
+  const backUrl = useMemo(() => {
+    const params = new URLSearchParams()
+    if (backPage && backPage !== '1') {
+      params.set('page', backPage)
+    }
+    if (backSearch) {
+      params.set('q', backSearch)
+    }
+    const qs = params.toString() ? `?${params.toString()}` : ''
+    return `/orders/${backStage}${qs}`
+  }, [backStage, backPage, backSearch])
 
   const numericId = Number(id)
   const isValidId = Boolean(id && !isNaN(numericId) && numericId > 0)
@@ -290,8 +311,8 @@ export default function OrderDetailPage() {
           <ShoppingBag className="h-7 w-7 text-[var(--burgundy)]" />
         </div>
         <p className="text-sm font-semibold text-[var(--muted)]">Order not found.</p>
-        <button type="button" onClick={() => navigate(`/orders/${backStage}`)}
-          className="inline-flex items-center gap-2 rounded border border-[var(--line)] px-4 py-2 text-sm font-bold text-[var(--gold)] transition-colors hover:bg-[var(--burgundy-soft)]">
+        <button type="button" onClick={() => navigate(backUrl)}
+          className="inline-flex items-center gap-2 rounded-full border border-[var(--line)] px-4 py-2 text-sm font-semibold text-[var(--text)] transition-colors hover:bg-[var(--burgundy-soft)]">
           <ArrowLeft className="h-4 w-4" /> Back to Orders
         </button>
       </div>
@@ -301,8 +322,8 @@ export default function OrderDetailPage() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-3">
-        <button type="button" onClick={() => navigate(`/orders/${backStage}`)}
-          className="inline-flex items-center gap-2 rounded border border-[var(--line)] px-3 py-2 text-sm font-semibold text-[var(--gold)] transition-colors hover:bg-[var(--burgundy-soft)]">
+        <button type="button" onClick={() => navigate(backUrl)}
+          className="inline-flex items-center gap-2 rounded-full border border-[var(--line)] px-3 py-2 text-sm font-semibold text-[var(--text)] transition-colors hover:bg-[var(--burgundy-soft)]">
           <ArrowLeft className="h-4 w-4" /> Orders
         </button>
         <span className="text-[var(--muted)]">›</span>
@@ -318,11 +339,11 @@ export default function OrderDetailPage() {
         <div className="rounded border border-green-300 bg-green-50 px-4 py-3 text-sm font-semibold text-green-700 dark:bg-green-950/30 dark:text-green-300">{successMsg}</div>
       ) : null}
 
-      <section className="admin-card rounded-lg p-6">
+      <section>
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-start">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-[var(--burgundy)]">Order Details</p>
-            <h1 className="mt-2 font-display text-3xl font-semibold text-[var(--gold)] md:text-4xl">
+            <p className="text-[12.5px] text-[var(--muted)]">Order Details</p>
+            <h1 className="text-[22px] font-bold tracking-[-0.02em] text-[var(--text)]">
               {order.status === 'pending_payment' ? 'Not assigned yet' : String(order.orderNumber || '')}
             </h1>
             <p className="mt-1 text-sm text-[var(--muted)]">Placed on {formatDate(order.createdAt)}</p>
@@ -332,7 +353,7 @@ export default function OrderDetailPage() {
               href={`${apiBaseUrl}/admin/orders/${id}/pdf`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded border border-[var(--line)] px-3 py-1.5 text-xs font-bold text-[var(--muted)] transition-colors hover:bg-[var(--panel-strong)]"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--muted)] transition-colors hover:bg-[var(--panel-strong)]"
               title="Download PDF"
             >
               <Download className="h-3.5 w-3.5" /> PDF
@@ -354,7 +375,7 @@ export default function OrderDetailPage() {
       <div className="grid gap-5 lg:grid-cols-3">
         <section className="admin-card rounded-lg p-5 lg:col-span-1">
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--burgundy)]">Customer & Shipping</h2>
+            <h2 className="text-[15px] font-bold text-[var(--text)]">Customer & Shipping</h2>
             <span className={`admin-badge ${customer ? 'admin-badge-success' : 'admin-badge-muted'}`}>
               {customer ? 'Customer' : 'Guest'}
             </span>
@@ -385,7 +406,7 @@ export default function OrderDetailPage() {
         </section>
 
         <section className="admin-card rounded-lg p-5 lg:col-span-2">
-          <h2 className="mb-4 text-xs font-bold uppercase tracking-[0.16em] text-[var(--burgundy)]">Order Items ({items.length})</h2>
+          <h2 className="mb-4 text-[15px] font-bold text-[var(--text)]">Order Items ({items.length})</h2>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[650px] border-collapse text-left text-[13px]">
               <thead>
@@ -405,7 +426,7 @@ export default function OrderDetailPage() {
               <tbody>
                 {items.map((item: any, idx: number) => {
                   const gstRate = Number(item.gstRate ?? item.taxRate ?? 5)
-                  const hsnCode = String(item.hsnCode || item.hsn || '5804')
+                  const hsnCode = String(item.hsnCode || item.hsn || '5407')
                   const qty = Number(item.quantity || 0)
                   const unitPrice = Number(item.unitPrice || 0)
                   const lineTotal = Number(item.total || 0)
@@ -465,8 +486,16 @@ export default function OrderDetailPage() {
 
                   const sortedSlabs = Object.keys(slabTotals).map(Number).sort((a, b) => a - b)
 
+                  const totalQty = items.reduce((sum: number, item: any) => sum + Number(item.quantity || 0), 0)
+
                   return (
                     <>
+                      <tr className="border-t border-[var(--line)]">
+                        <td colSpan={4} className="py-3 pr-3 text-right text-xs font-semibold text-[var(--muted)]">Total Quantity</td>
+                        <td className="py-3 pr-3 text-right font-bold">{totalQty}</td>
+                        <td colSpan={5} />
+                      </tr>
+
                       <tr className="border-t border-[var(--line)]">
                         <td colSpan={7} />
                         <td colSpan={2} className="pt-3 pr-4 text-right text-xs font-semibold text-[var(--muted)]">Subtotal (incl. GST)</td>
@@ -526,7 +555,7 @@ export default function OrderDetailPage() {
       {/* Recovery Email — Abandoned Checkouts Only */}
       {currentStatus === 'pending_payment' && (
         <section className="admin-card rounded-lg p-5">
-          <h2 className="mb-3 text-xs font-bold uppercase tracking-[0.16em] text-[var(--burgundy)]">Cart Recovery Email</h2>
+          <h2 className="mb-3 text-[15px] font-bold text-[var(--text)]">Cart Recovery Email</h2>
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <p className="text-sm text-[var(--muted)]">
@@ -559,7 +588,7 @@ export default function OrderDetailPage() {
                 }
               }}
               disabled={recoverySending || Number(((order.metadata as Record<string, unknown>) || {}).recoveryEmailCount || 0) >= 3}
-              className="inline-flex items-center gap-1.5 rounded bg-[var(--gold)] px-4 py-2 text-xs font-bold text-white transition-colors hover:opacity-90 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--burgundy)] px-4 py-2 text-xs font-semibold text-white transition-colors hover:opacity-90 disabled:opacity-50"
             >
               {recoverySending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Mail className="h-3.5 w-3.5" />}
               {recoverySending ? 'Sending...' : 'Send Recovery Email'}
@@ -571,7 +600,7 @@ export default function OrderDetailPage() {
       {/* Invoice */}
       {canManageInvoices && currentStatus !== 'pending_payment' && (
         <section className="admin-card rounded-lg p-5">
-          <h2 className="mb-4 text-xs font-bold uppercase tracking-[0.16em] text-[var(--burgundy)]">Invoice</h2>
+          <h2 className="mb-4 text-[15px] font-bold text-[var(--text)]">Invoice</h2>
           {invoiceLoading ? (
             <div className="flex items-center gap-2 py-2">
               <Loader2 className="h-4 w-4 animate-spin text-[var(--gold)]" />
@@ -603,7 +632,7 @@ export default function OrderDetailPage() {
                     setInvoiceRegenerating(false)
                   }
                 }} disabled={invoiceRegenerating}
-                  className="inline-flex items-center gap-1.5 rounded border border-[var(--line)] px-3 py-1.5 text-xs font-bold text-[var(--muted)] transition-colors hover:bg-[var(--panel-strong)] disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--muted)] transition-colors hover:bg-[var(--panel-strong)] disabled:opacity-50"
                 >
                   {invoiceRegenerating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCcw className="h-3.5 w-3.5" />}
                   Regenerate
@@ -611,7 +640,7 @@ export default function OrderDetailPage() {
                 <button
                   type="button"
                   onClick={() => downloadBlob(`/admin/orders/${id}/invoice/pdf`, `${invoice?.invoiceNumber || `invoice-${id}`}.pdf`).catch(() => {})}
-                  className="inline-flex items-center gap-1.5 rounded border border-[var(--line)] px-3 py-1.5 text-xs font-bold text-[var(--gold)] transition-colors hover:bg-[var(--burgundy-soft)]"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--text)] transition-colors hover:bg-[var(--burgundy-soft)]"
                 >
                   <Download className="h-3.5 w-3.5" /> Download Invoice
                 </button>
@@ -624,7 +653,7 @@ export default function OrderDetailPage() {
                 type="button"
                 onClick={handleGenerateInvoice}
                 disabled={invoiceGenerating}
-                className="inline-flex items-center gap-1.5 rounded bg-[var(--gold)] px-3 py-1.5 text-xs font-bold text-white transition-colors hover:opacity-90 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--burgundy)] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:opacity-90 disabled:opacity-50"
               >
                 {invoiceGenerating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileText className="h-3.5 w-3.5" />}
                 {invoiceGenerating ? 'Generating...' : 'Generate Invoice'}
@@ -639,7 +668,7 @@ export default function OrderDetailPage() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
           <div className="flex items-center gap-2">
             <CreditCard className="h-4 w-4 text-[var(--gold)]" />
-            <h2 className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--burgundy)]">
+            <h2 className="text-[15px] font-bold text-[var(--text)]">
               Payment Information
             </h2>
           </div>
@@ -654,13 +683,13 @@ export default function OrderDetailPage() {
           </div>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 bg-[#FCFBF9] p-4 rounded-lg border border-[var(--line)]">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 bg-[var(--panel-strong)] p-4 rounded-lg border border-[var(--line)]">
           <div>
-            <span className="block text-xs font-bold uppercase tracking-[0.12em] text-[var(--muted)]">Payment Mode</span>
+            <span className="block text-[12.5px] font-semibold text-[var(--text)]">Payment Mode</span>
             <p className="mt-1 text-sm font-semibold text-[var(--text)]">Razorpay Online Payment</p>
           </div>
           <div>
-            <span className="block text-xs font-bold uppercase tracking-[0.12em] text-[var(--muted)]">Payment Status</span>
+            <span className="block text-[12.5px] font-semibold text-[var(--text)]">Payment Status</span>
             <p className="mt-1 text-sm font-semibold text-[var(--text)] flex items-center gap-1.5">
               {orderPaymentStatus === 'paid' ? (
                 <span className="text-emerald-700 flex items-center gap-1"><Check className="h-4 w-4" /> Paid & Verified</span>
@@ -670,13 +699,13 @@ export default function OrderDetailPage() {
             </p>
           </div>
           <div>
-            <span className="block text-xs font-bold uppercase tracking-[0.12em] text-[var(--muted)]">Transaction / Payment ID</span>
+            <span className="block text-[12.5px] font-semibold text-[var(--text)]">Transaction / Payment ID</span>
             <p className="mt-1 text-sm font-mono font-medium text-[var(--text)] truncate">
               {transactionId || (order?.metadata as any)?.razorpayPaymentId || '—'}
             </p>
           </div>
           <div>
-            <span className="block text-xs font-bold uppercase tracking-[0.12em] text-[var(--muted)]">Grand Total</span>
+            <span className="block text-[12.5px] font-semibold text-[var(--text)]">Grand Total</span>
             <p className="mt-1 text-sm font-bold text-[var(--burgundy)]">
               ₹{Number(order.grandTotal || 0).toLocaleString('en-IN')}
             </p>
@@ -684,25 +713,24 @@ export default function OrderDetailPage() {
         </div>
       </section>
 
-      {/* Delivery & Manual Shipping Desk */}
-      {currentStatus !== 'pending_payment' && (
-        <section className="admin-card rounded-lg p-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
-            <h2 className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--burgundy)]">
-              Manual Shipping & Tracking
-            </h2>
-            <span className="text-xs text-[var(--muted)]">
-              Update courier and AWB details directly
-            </span>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {/* Shipping: one card, with a choice between booking through Shiprocket and entering it by hand */}
+      {currentStatus !== 'pending_payment' && id && (
+        <ShippingSection
+          orderId={id}
+          orderStatus={currentStatus}
+          canManage={canTransitionOrders}
+          manualTracking={
+            order.trackingNumber && order.shippingProvider !== 'shiprocket' && !(order.metadata as any)?.shiprocketAwbCode
+              ? String(order.trackingNumber)
+              : ''
+          }
+        >
+          <div className="grid items-start gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <div>
-              <label className="mb-1 block text-xs font-bold uppercase tracking-[0.12em] text-[var(--muted)]">
-                Courier Partner
-              </label>
+              <label htmlFor="ship-courier" className={shipLabelClass}>Courier</label>
               <div className="space-y-2">
                 <select
+                  id="ship-courier"
                   value={couriersList.some(c => c.name.toLowerCase() === courierName.toLowerCase()) ? courierName : (courierName ? '__custom__' : (couriersList[0]?.name || ''))}
                   onChange={e => {
                     const val = e.target.value
@@ -716,7 +744,7 @@ export default function OrderDetailPage() {
                       }
                     }
                   }}
-                  className="admin-input w-full rounded px-3 py-2 text-sm bg-white font-medium"
+                  className={shipInputClass}
                 >
                   {couriersList.map(c => (
                     <option key={c.id} value={c.name}>
@@ -731,49 +759,53 @@ export default function OrderDetailPage() {
                     type="text"
                     value={courierName}
                     onChange={e => setCourierName(e.target.value)}
-                    placeholder="Enter custom courier name..."
-                    className="admin-input w-full rounded px-3 py-2 text-sm"
+                    placeholder="Courier name"
+                    aria-label="Custom courier name"
+                    className={shipInputClass}
                   />
                 )}
               </div>
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-bold uppercase tracking-[0.12em] text-[var(--muted)]">
-                AWB / Tracking Number
-              </label>
+              <label htmlFor="ship-awb" className={shipLabelClass}>AWB / Tracking no.</label>
               <input
+                id="ship-awb"
                 type="text"
                 value={trackingNumber}
                 onChange={e => setTrackingNumber(e.target.value)}
                 placeholder="e.g. D12345678"
-                className="admin-input w-full rounded px-3 py-2 text-sm font-mono"
+                className={`${shipInputClass} font-mono`}
               />
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-bold uppercase tracking-[0.12em] text-[var(--muted)]">
-                Tracking URL (optional)
+              <label htmlFor="ship-url" className={shipLabelClass}>
+                Tracking link <span className={shipOptionalClass}>optional</span>
               </label>
               <input
-                type="text"
+                id="ship-url"
+                type="url"
+                inputMode="url"
                 value={trackingUrl}
                 onChange={e => setTrackingUrl(e.target.value)}
                 placeholder="https://track.dtdc.com/..."
-                className="admin-input w-full rounded px-3 py-2 text-sm"
+                className={shipInputClass}
               />
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-bold uppercase tracking-[0.12em] text-[var(--muted)]">
-                Agent / Driver Contact (optional)
+              <label htmlFor="ship-agent" className={shipLabelClass}>
+                Agent phone <span className={shipOptionalClass}>optional</span>
               </label>
               <input
-                type="text"
+                id="ship-agent"
+                type="tel"
+                inputMode="tel"
                 value={agentPhone}
                 onChange={e => setAgentPhone(e.target.value)}
                 placeholder="+91 9876543210"
-                className="admin-input w-full rounded px-3 py-2 text-sm"
+                className={shipInputClass}
               />
             </div>
           </div>
@@ -792,19 +824,19 @@ export default function OrderDetailPage() {
               type="button"
               onClick={handleSaveShippingOnly}
               disabled={transitionMut.isPending}
-              className="inline-flex items-center gap-2 rounded border border-[var(--line)] bg-[var(--panel)] px-4 py-2 text-xs font-bold text-[var(--gold)] transition-colors hover:bg-[var(--burgundy-soft)] disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--panel)] px-4 py-2 text-xs font-semibold text-[var(--text)] transition-colors hover:bg-[var(--burgundy-soft)] disabled:opacity-50"
             >
               {transitionMut.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Truck className="h-3.5 w-3.5" />}
               Save Tracking Info
             </button>
           </div>
-        </section>
+        </ShippingSection>
       )}
 
       {currentStatus !== 'pending_payment' && (
         <section className="admin-card rounded-lg p-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-6">
-            <h2 className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--burgundy)]">Status Timeline</h2>
+            <h2 className="text-[15px] font-bold text-[var(--text)]">Status Timeline</h2>
             <span className="text-xs text-[var(--muted)]">
               Follows sequential fulfillment lifecycle (Click highlighted stage to advance)
             </span>
@@ -952,7 +984,7 @@ export default function OrderDetailPage() {
       {/* Order Actions & Status Controls */}
       <section className="admin-card rounded-lg p-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
-          <h2 className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--burgundy)]">Order Status Controls</h2>
+          <h2 className="text-[15px] font-bold text-[var(--text)]">Order Status Controls</h2>
           <span className="text-xs text-[var(--muted)]">
             Sequential fulfillment: Pending → Confirmed → Packing → Dispatched → Delivered
           </span>
@@ -1029,7 +1061,7 @@ export default function OrderDetailPage() {
               type="button"
               onClick={handleAdvance}
               disabled={transitionMut.isPending}
-              className="inline-flex items-center gap-2 rounded bg-[var(--burgundy)] px-6 py-2.5 text-sm font-bold uppercase tracking-[0.12em] text-white transition-all hover:bg-[var(--burgundy-dark)] shadow-sm hover:shadow disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-full bg-[var(--burgundy)] px-6 py-2.5 text-sm font-semibold text-white transition-all hover:bg-[var(--burgundy-dark)] shadow-sm hover:shadow disabled:opacity-50 cursor-pointer"
             >
               {transitionMut.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
               {nextAction.label}
@@ -1166,7 +1198,7 @@ export default function OrderDetailPage() {
         </div>
 
         {/* Customer Email Notification Status Strip */}
-        <div className="mt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-stone-200 pt-4 bg-[#fffdfa] -mx-5 -mb-5 px-5 py-3 rounded-b-lg border-b">
+        <div className="mt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-stone-200 pt-4 bg-[var(--panel)] -mx-5 -mb-5 px-5 py-3 rounded-b-lg border-b">
           <div className="flex items-center gap-2.5 text-xs text-stone-700">
             <Mail className="h-4 w-4 text-[var(--burgundy)] shrink-0" />
             <div>
@@ -1193,7 +1225,7 @@ export default function OrderDetailPage() {
             type="button"
             onClick={handleResendStatusEmail}
             disabled={resendingEmail}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-bold text-stone-800 shadow-2xs hover:border-[var(--burgundy)] hover:text-[var(--burgundy)] transition disabled:opacity-50 cursor-pointer shrink-0"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-semibold text-stone-800 shadow-2xs hover:border-[var(--burgundy)] hover:text-[var(--burgundy)] transition disabled:opacity-50 cursor-pointer shrink-0"
           >
             {resendingEmail ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Mail className="h-3.5 w-3.5" />}
             {resendingEmail ? 'Sending...' : 'Resend Status Email'}
@@ -1212,7 +1244,7 @@ export default function OrderDetailPage() {
 
       {showCancelConfirm ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-          <div className="mx-4 w-full max-w-md rounded-lg border border-[var(--line)] bg-[var(--panel)] p-6 shadow-2xl">
+          <div className="mx-4 w-full max-w-md rounded-[18px] border border-[var(--line)] bg-[var(--panel)] p-6 shadow-2xl">
             <div className="flex items-start gap-4">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-600">
                 <AlertTriangle className="h-5 w-5" />
@@ -1223,7 +1255,7 @@ export default function OrderDetailPage() {
                   Are you sure you want to cancel order <strong>{String(order.orderNumber || '')}</strong>?
                 </p>
                 <div className="mt-3">
-                  <label className="mb-1 block text-xs font-bold uppercase tracking-[0.12em] text-[var(--muted)]">Reason (optional)</label>
+                  <label className="mb-1 block text-[12.5px] font-semibold text-[var(--text)]">Reason (optional)</label>
                   <textarea
                     value={cancelReason}
                     onChange={e => setCancelReason(e.target.value)}
@@ -1236,9 +1268,9 @@ export default function OrderDetailPage() {
             </div>
             <div className="mt-6 flex justify-end gap-3">
               <button type="button" onClick={() => { setShowCancelConfirm(false); setCancelReason('') }} disabled={transitionMut.isPending}
-                className="rounded border border-[var(--line)] px-4 py-2 text-sm font-bold text-[var(--burgundy)] hover:bg-[var(--gold-soft)] disabled:opacity-50">No</button>
+                className="rounded-full border border-[var(--line)] px-4 py-2 text-sm font-semibold text-[var(--burgundy)] hover:bg-[var(--gold-soft)] disabled:opacity-50">No</button>
               <button type="button" onClick={() => transitionMut.mutate({ nextStatus: 'cancelled', cancellationReason: cancelReason.trim() || undefined })} disabled={transitionMut.isPending}
-                className="flex items-center gap-2 rounded bg-red-600 px-4 py-2 text-sm font-bold text-white hover:bg-red-700 disabled:opacity-50">
+                className="flex items-center gap-2 rounded-full bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50">
                 {transitionMut.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                 {transitionMut.isPending ? 'Cancelling…' : 'Yes, Cancel'}
               </button>

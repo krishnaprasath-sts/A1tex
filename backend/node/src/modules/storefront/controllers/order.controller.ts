@@ -23,10 +23,10 @@ import { sequelize } from '../../../database/sequelize.js'
 import { AppError } from '../../../utils/http.js'
 import { env } from '../../../config/env.js'
 import { createRazorpayOrder as razorpayCreateOrder, verifyPayment as verifyRazorpayPayment, fetchPayment, refundPayment, capturePayment } from '../../../services/razorpay.service.js'
-import { createInvoiceForOrder } from '../../../services/invoice.service.js'
-import { getCompanyInfo, getShippingConfig, resolveShippingOptions } from '../../../services/settings.service.js'
+import { dispatchOrderPlacedNotifications } from '../../../services/order-notification.service.js'
+import { collectPrebookingInfo, isPrebookingProduct, loadPrebookingProductIds } from '../../../services/prebooking.service.js'
+import { getShippingConfig, resolveShippingOptions } from '../../../services/settings.service.js'
 import { resolveAutoWelcomeDiscountPercentage } from '../../../services/guest-coupon.service.js'
-import * as emailService from '../../../services/email.service.js'
 import { plain } from './helpers.js'
 
 function generateOrderNumber(): string {
@@ -54,6 +54,7 @@ const createOrderSchema = z.object({
   shippingAddress: z.object({
     firstName: z.string().min(1),
     lastName: z.string().optional(),
+    email: z.string().email().optional(),
     address: z.string().min(1),
     city: z.string().min(1),
     state: z.string().min(1),
@@ -66,24 +67,68 @@ const createOrderSchema = z.object({
 })
 
 async function getValidatedShippingTotal(
-  _items: Array<{ productId?: number; quantity: number }>,
+  items: Array<{ productId?: number; quantity: number }>,
   stateName: string,
   courierCodeOrName: string | undefined,
   subtotal: number,
   pincode?: string,
 ): Promise<number> {
-  const options = await resolveShippingOptions(stateName, pincode, subtotal)
+  // Shipping scales with parcel weight (one saree = one 500 g unit; the
+  // courier base rate covers the first unit, each extra unit adds half the
+  // base). Weights come from the product table, never from the client.
+  const weightItems = await parcelItemsFromProducts(items)
+
+  const options = await resolveShippingOptions(stateName, pincode, subtotal, weightItems)
   if (options.length === 0) return 0
   if (!courierCodeOrName) {
     return Math.min(...options.map(o => o.rate))
   }
-  const matched = options.find(
-    o => o.code.toLowerCase() === courierCodeOrName.toLowerCase() ||
-         o.name.toLowerCase() === courierCodeOrName.toLowerCase() ||
-         courierCodeOrName.toLowerCase().includes(o.code.toLowerCase()) ||
-         o.name.toLowerCase().includes(courierCodeOrName.toLowerCase()),
+  const wanted = courierCodeOrName.toLowerCase()
+  const matchIn = (list: typeof options) => list.find(
+    o => o.code.toLowerCase() === wanted ||
+         o.name.toLowerCase() === wanted ||
+         wanted.includes(o.code.toLowerCase()) ||
+         o.name.toLowerCase().includes(wanted),
   )
+  let matched = matchIn(options)
+  // In Shiprocket mode the customer may have been shown the state-wise table instead (Shiprocket
+  // was unreachable when the page loaded). Charge what they were shown, not a different quote.
+  if (!matched && options.some(o => o.source === 'shiprocket')) {
+    matched = matchIn(await resolveShippingOptions(stateName, pincode, subtotal, weightItems, { tableOnly: true }))
+  }
   return matched ? matched.rate : Math.min(...options.map(o => o.rate))
+}
+
+/**
+ * Weight and packed size for each cart line, read from the product table — never from the client.
+ * `fallbackWeight` is only used for a line whose product cannot be found.
+ */
+async function parcelItemsFromProducts(
+  items: Array<{ productId?: number; quantity: number; fallbackWeight?: number }>,
+) {
+  const productIds = [...new Set(items.map(i => i.productId).filter((id): id is number => !!id))]
+  const byId = new Map<number, any>()
+  if (productIds.length > 0) {
+    try {
+      const rows: any[] = await Product.findAll({
+        where: { id: productIds },
+        attributes: ['id', 'weightKg', 'lengthCm', 'breadthCm', 'heightCm'],
+      })
+      for (const row of rows) byId.set(Number(row.get('id')), row.get({ plain: true }))
+    } catch (err) {
+      console.warn('[parcelItemsFromProducts] product lookup failed, using 1 unit per piece:', err)
+    }
+  }
+  return items.map(i => {
+    const product = i.productId ? byId.get(i.productId) : null
+    return {
+      quantity: i.quantity,
+      weightKg: product ? (Number(product.weightKg) || 0) : (i.fallbackWeight ?? null),
+      lengthCm: product ? Number(product.lengthCm) || null : null,
+      breadthCm: product ? Number(product.breadthCm) || null : null,
+      heightCm: product ? Number(product.heightCm) || null : null,
+    }
+  })
 }
 
 export const createOrder = async (req: Request, res: Response) => {
@@ -125,6 +170,8 @@ export const createOrder = async (req: Request, res: Response) => {
   const productMap = new Map(products.map(p => [p.id, p]))
   const variantMap = new Map(variants.map(v => [v.id, v]))
   const variantProductMap = new Map(variants.map(v => [v.id, v.productId]))
+  // Pre-booking products may be ordered regardless of stock
+  const prebookingIds = await loadPrebookingProductIds([...productIds, ...variants.map(v => Number(v.productId))])
 
   for (const item of items) {
     if (item.variantId) {
@@ -135,7 +182,7 @@ export const createOrder = async (req: Request, res: Response) => {
         throw new AppError(400, `Price mismatch for "${item.name}". Expected ₹${dbPrice}, got ₹${item.unitPrice}.`)
       }
       let availableStock = Number(variant.stockQty)
-      if (availableStock < item.quantity) {
+      if (!prebookingIds.has(Number(variant.productId)) && availableStock < item.quantity) {
         throw new AppError(400, `Insufficient stock for "${item.name}" (Size: ${item.size || '—'}). Only ${availableStock} left.`)
       }
     } else if (item.productId) {
@@ -145,7 +192,7 @@ export const createOrder = async (req: Request, res: Response) => {
       if (Math.abs(dbPrice - item.unitPrice) > 1) {
         throw new AppError(400, `Price mismatch for "${item.name}". Expected ₹${dbPrice}, got ₹${item.unitPrice}.`)
       }
-      if (product.stockQty < item.quantity) {
+      if (!prebookingIds.has(Number(product.id)) && product.stockQty < item.quantity) {
         throw new AppError(400, `Insufficient stock for "${item.name}". Only ${product.stockQty} left.`)
       }
     }
@@ -207,6 +254,8 @@ export const createOrder = async (req: Request, res: Response) => {
   ).trim()
   const resolvedCustomerMobile = (shippingAddress as any)?.phone || auth?.phone || null
 
+  const prebookingInfo = await collectPrebookingInfo(items)
+
   const result = await sequelize.transaction(async (t) => {
     const order = await Order.create({
       orderNumber: generateOrderNumber(),
@@ -228,6 +277,12 @@ export const createOrder = async (req: Request, res: Response) => {
         ...(courierName ? { courierName } : {}),
         ...(courierCode ? { courierCode } : {}),
         ...(resolvedCustomerEmail ? { customerEmail: resolvedCustomerEmail } : {}),
+        ...(prebookingInfo.isPrebooking ? {
+          prebooking: true,
+          prebookingDispatchDays: prebookingInfo.dispatchDays,
+          prebookingDispatchDate: prebookingInfo.dispatchDate,
+          prebookingItems: prebookingInfo.products.map(p => p.name),
+        } : {}),
       },
       deliveryAgentName: courierName || null,
     }, { transaction: t })
@@ -260,10 +315,11 @@ export const createOrder = async (req: Request, res: Response) => {
         })
         if (v) {
           const currentStock = (v as any).stockQty ?? 0
-          if (currentStock < item.quantity) {
+          const prebook = await isPrebookingProduct((v as any).productId, t)
+          if (!prebook && currentStock < item.quantity) {
             throw new AppError(400, `Insufficient stock for "${item.name}". Only ${currentStock} left.`)
           }
-          await v.update({ stockQty: currentStock - item.quantity }, { transaction: t })
+          await v.update({ stockQty: prebook ? Math.max(0, currentStock - item.quantity) : currentStock - item.quantity }, { transaction: t })
         }
       } else if (item.productId) {
         const p = await Product.findOne({
@@ -273,10 +329,11 @@ export const createOrder = async (req: Request, res: Response) => {
         })
         if (p) {
           const currentStock = (p as any).stockQty ?? 0
-          if (currentStock < item.quantity) {
+          const prebook = Boolean((p as any).isPrebooking)
+          if (!prebook && currentStock < item.quantity) {
             throw new AppError(400, `Insufficient stock for "${item.name}". Only ${currentStock} left.`)
           }
-          await p.update({ stockQty: currentStock - item.quantity }, { transaction: t })
+          await p.update({ stockQty: prebook ? Math.max(0, currentStock - item.quantity) : currentStock - item.quantity }, { transaction: t })
         }
       }
     }
@@ -293,32 +350,12 @@ export const createOrder = async (req: Request, res: Response) => {
     guestToken,
   })
 
-  // Async: create invoice + send confirmation emails (fire-and-forget)
+  // Async (fire-and-forget): customer confirmation, owner notification, invoice — each independent.
   const orderId = result.order.get('id') as number
   const orderNumber = result.order.get('orderNumber') as string
-  const adminEmail = env.ADMIN_EMAIL
-
-  Promise.all([
-    createInvoiceForOrder(orderId, { sendEmail: false }),
-    getCompanyInfo(),
-    // Re-fetch with items so the email shows the full item breakdown
-    Order.findByPk(orderId, { include: [{ model: OrderItem, as: 'items' }] }),
-  ]).then(([, company, fullOrder]) => {
-    const orderWithItems = fullOrder ? plain(fullOrder) : plain(result.order)
-    const customerEmailTo = (
-      (auth?.email as string)
-      || (customerEmail as string)
-      || (orderWithItems.customerEmail as string)
-      || ((orderWithItems.shippingAddress as any)?.email as string)
-      || ((orderWithItems.metadata as any)?.customerEmail as string)
-      || ''
-    ).trim()
-    if (customerEmailTo) {
-      emailService.sendOrderConfirmationEmail(customerEmailTo, orderWithItems, company).catch((err: any) => {
-        console.error(`[Order ${orderNumber}] Customer email failed:`, err.message)
-      })
-    }
-    return emailService.sendAdminOrderNotification(adminEmail, orderWithItems, company)
+  dispatchOrderPlacedNotifications(orderId, {
+    customerEmailHint: (customerEmail as string) || (auth?.email as string) || null,
+    source: 'createOrder',
   }).catch((err: any) => {
     console.error(`[Order ${orderNumber}] Post-order notification failed:`, err.message)
   })
@@ -456,6 +493,8 @@ const calculateShippingSchema = z.object({
   pincode: z.string().optional().nullable().transform(v => (v && v.trim().length >= 6 ? v.trim() : undefined)),
   state: z.string().max(100).optional().nullable().transform(v => (v && v.trim() ? v.trim() : undefined)),
   items: z.array(z.object({
+    // When the product id is sent, weight and packed size are read from the product table.
+    productId: z.coerce.number().int().positive().optional().catch(undefined),
     weight: z.coerce.number().min(0).default(0.5),
     quantity: z.coerce.number().int().min(1),
   })).optional(),
@@ -469,7 +508,7 @@ export const calculateShipping = async (req: Request, res: Response) => {
     throw new AppError(400, parsed.error.errors.map(e => e.message).join('; '))
   }
 
-  const { pincode, state, subtotal } = parsed.data
+  const { pincode, state, subtotal, items } = parsed.data
   let stateName = (state || '').trim()
 
   if (!stateName && pincode && /^\d{6}$/.test(pincode.trim())) {
@@ -482,9 +521,14 @@ export const calculateShipping = async (req: Request, res: Response) => {
     } catch {}
   }
 
-  const shippingOptions = await resolveShippingOptions(stateName, pincode, subtotal || 0)
+  const lines = items || []
+  const weightItems = lines.some(i => i.productId)
+    ? await parcelItemsFromProducts(lines.map(i => ({ productId: i.productId, quantity: i.quantity, fallbackWeight: i.weight })))
+    : lines.map(i => ({ weightKg: i.weight, quantity: i.quantity }))
+  const shippingOptions = await resolveShippingOptions(stateName, pincode, subtotal || 0, weightItems)
   res.json({
     state: stateName,
+    units: shippingOptions[0]?.units ?? 1,
     shippingOptions,
   })
 }
@@ -733,6 +777,7 @@ const createRazorpayOrderSchema = z.object({
   shippingAddress: z.object({
     firstName: z.string().min(1),
     lastName: z.string().optional(),
+    email: z.string().email().optional(),
     address: z.string().min(1),
     city: z.string().min(1),
     state: z.string().min(1),
@@ -867,13 +912,18 @@ export const createRazorpayOrder = async (req: Request, res: Response) => {
     }
   }
 
-  // Verify stock availability BEFORE creating Razorpay order
+  const rzpPrebookingIds = await loadPrebookingProductIds([
+    ...items.map(i => Number(i.productId || 0)),
+    ...Array.from(gstVariantFullMap.values()).map((v: any) => Number(v.productId || 0)),
+  ])
+
+  // Verify stock availability BEFORE creating Razorpay order (pre-booking items are exempt)
   for (const item of items) {
     if (item.variantId) {
       const variant = gstVariantFullMap.get(item.variantId)
       if (variant) {
         const availableStock = Number((variant as any).stockQty ?? 0)
-        if (availableStock < item.quantity) {
+        if (!rzpPrebookingIds.has(Number((variant as any).productId)) && availableStock < item.quantity) {
           throw new AppError(400, `Insufficient stock for "${item.name}". Only ${availableStock} left.`)
         }
       }
@@ -881,7 +931,7 @@ export const createRazorpayOrder = async (req: Request, res: Response) => {
       const product = gstProductMap.get(item.productId)
       if (product) {
         const availableStock = Number((product as any).stockQty ?? 0)
-        if (availableStock < item.quantity) {
+        if (!rzpPrebookingIds.has(Number(item.productId)) && availableStock < item.quantity) {
           throw new AppError(400, `Insufficient stock for "${item.name}". Only ${availableStock} left.`)
         }
       }
@@ -997,6 +1047,8 @@ export const createRazorpayOrder = async (req: Request, res: Response) => {
   // the customer never completes (closes the Razorpay popup, loses
   // connection mid-COD-confirm, etc.), this is the row that shows up under
   // Abandoned Checkouts instead of leaving no trace at all.
+  const prebookingInfo = await collectPrebookingInfo(items)
+
   const draftResult = await sequelize.transaction(async (t) => {
     const order = await Order.create({
       orderNumber,
@@ -1025,6 +1077,12 @@ export const createRazorpayOrder = async (req: Request, res: Response) => {
         ...(razorpayOrder ? { razorpayOrderId: razorpayOrder.id } : {}),
         ...(welcomeDiscountApplied ? { welcomeDiscountApplied: true } : {}),
         ...(resolvedCustomerEmail ? { customerEmail: resolvedCustomerEmail } : {}),
+        ...(prebookingInfo.isPrebooking ? {
+          prebooking: true,
+          prebookingDispatchDays: prebookingInfo.dispatchDays,
+          prebookingDispatchDate: prebookingInfo.dispatchDate,
+          prebookingItems: prebookingInfo.products.map(p => p.name),
+        } : {}),
       },
     }, { transaction: t })
 
@@ -1216,10 +1274,11 @@ export async function processPaidOrder(orderId: number, details: PaymentDetails)
             })
             if (v) {
               const currentStock = (v as any).stockQty ?? 0
-              if (currentStock < itemPlain.quantity) {
+              const prebook = await isPrebookingProduct((v as any).productId, t)
+              if (!prebook && currentStock < itemPlain.quantity) {
                 throw new AppError(400, `Insufficient stock for "${itemPlain.name}". Only ${currentStock} left.`)
               }
-              await v.update({ stockQty: currentStock - itemPlain.quantity }, { transaction: t })
+              await v.update({ stockQty: prebook ? Math.max(0, currentStock - itemPlain.quantity) : currentStock - itemPlain.quantity }, { transaction: t })
             }
           } else if (itemPlain.productId) {
             const p = await Product.findOne({
@@ -1229,10 +1288,11 @@ export async function processPaidOrder(orderId: number, details: PaymentDetails)
             })
             if (p) {
               const currentStock = (p as any).stockQty ?? 0
-              if (currentStock < itemPlain.quantity) {
+              const prebook = Boolean((p as any).isPrebooking)
+              if (!prebook && currentStock < itemPlain.quantity) {
                 throw new AppError(400, `Insufficient stock for "${itemPlain.name}". Only ${currentStock} left.`)
               }
-              await p.update({ stockQty: currentStock - itemPlain.quantity }, { transaction: t })
+              await p.update({ stockQty: prebook ? Math.max(0, currentStock - itemPlain.quantity) : currentStock - itemPlain.quantity }, { transaction: t })
             }
           }
         }
@@ -1291,33 +1351,12 @@ export async function processPaidOrder(orderId: number, details: PaymentDetails)
       }
     }
 
-    // Async: create invoice + confirmation emails (fire and forget)
-    // Re-fetch with items and customer to ensure email shows full item breakdown
-    const updatedOrder = plain<any>(await Order.findByPk(orderId, {
-      include: [{ model: OrderItem, as: 'items' }, { model: Customer }],
-    }))
-    const adminEmail = env.ADMIN_EMAIL
-    const orderNumber = updatedOrder.orderNumber
-    Promise.all([
-      createInvoiceForOrder(orderId, { sendEmail: false }),
-      getCompanyInfo(),
-    ]).then(([, company]) => {
-      const customerEmailTo = (
-        (updatedOrder.customerEmail as string)
-        || ((updatedOrder.Customer as any)?.email as string)
-        || ((updatedOrder.shippingAddress as any)?.email as string)
-        || ((updatedOrder.metadata as any)?.customerEmail as string)
-        || ''
-      ).trim()
-      if (customerEmailTo) {
-        emailService.sendOrderConfirmationEmail(customerEmailTo, updatedOrder, company).catch((err: any) => {
-          console.error(`[Order ${orderNumber}] Customer email failed:`, err.message)
-        })
-      }
-      return emailService.sendAdminOrderNotification(adminEmail, updatedOrder, company)
-    }).catch((err: any) => {
-      console.error(`[Order ${orderNumber}] Post-order notification failed:`, err.message)
-    })
+    // Async (fire-and-forget): customer confirmation, owner notification, invoice — each independent.
+    const orderNumber = String(plainOrder.orderNumber || orderId)
+    dispatchOrderPlacedNotifications(orderId, { source: details.webhookConfirmed ? 'razorpay-webhook' : 'verify-payment' })
+      .catch((err: any) => {
+        console.error(`[Order ${orderNumber}] Post-order notification failed:`, err.message)
+      })
   } catch (error: any) {
     // If order is not already paid or cancelled, restore paymentStatus to pending so it can be retried/synced
     const fresh = await Order.findByPk(orderId)

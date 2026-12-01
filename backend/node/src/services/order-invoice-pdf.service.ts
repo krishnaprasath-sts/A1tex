@@ -8,11 +8,28 @@ const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 
 // Bundled in the repo (assets/fonts) so ₹ (U+20B9) renders correctly
-// regardless of what fonts happen to be installed on the OS — this file
-// sits next to src/ and dist/, so the relative path is the same whether
-// running from source (tsx) or from the compiled dist/ output.
-const BUNDLED_FONT_REGULAR = path.join(__dirname, '..', '..', 'assets', 'fonts', 'NotoSans-Regular.ttf')
-const BUNDLED_FONT_BOLD = path.join(__dirname, '..', '..', 'assets', 'fonts', 'NotoSans-Bold.ttf')
+// regardless of what fonts happen to be installed on the OS.
+//
+// The compiled server is a single esbuild bundle at dist/server.js, so at
+// runtime __dirname is dist/ and assets/ sits ONE level up. When running from
+// source (src/services/) it sits TWO levels up. Try every known location so
+// the Unicode font is found in both cases — falling back to Helvetica is what
+// turns ₹ into a superscript "1" on the printed invoice.
+const FONT_DIR_CANDIDATES = [
+  path.join(__dirname, '..', 'assets', 'fonts'),
+  path.join(__dirname, '..', '..', 'assets', 'fonts'),
+  path.join(process.cwd(), 'assets', 'fonts'),
+  path.join(process.cwd(), 'backend', 'node', 'assets', 'fonts'),
+]
+
+function resolveBundledFonts(): { regular: string; bold: string } | null {
+  for (const dir of FONT_DIR_CANDIDATES) {
+    const regular = path.join(dir, 'NotoSans-Regular.ttf')
+    const bold = path.join(dir, 'NotoSans-Bold.ttf')
+    if (fs.existsSync(regular) && fs.existsSync(bold)) return { regular, bold }
+  }
+  return null
+}
 
 interface PdfFonts {
   fontRegular: string
@@ -20,14 +37,15 @@ interface PdfFonts {
 }
 
 function registerUnicodeFont(doc: PDFKit.PDFDocument): PdfFonts {
-  if (fs.existsSync(BUNDLED_FONT_REGULAR) && fs.existsSync(BUNDLED_FONT_BOLD)) {
-    doc.registerFont('Unicode-Regular', BUNDLED_FONT_REGULAR)
-    doc.registerFont('Unicode-Bold', BUNDLED_FONT_BOLD)
+  const fonts = resolveBundledFonts()
+  if (fonts) {
+    doc.registerFont('Unicode-Regular', fonts.regular)
+    doc.registerFont('Unicode-Bold', fonts.bold)
     return { fontRegular: 'Unicode-Regular', fontBold: 'Unicode-Bold' }
   }
 
   // Last resort — built-in PDFKit fonts (no ₹ glyph, fallback only)
-  console.error('[Invoice PDF] Bundled Unicode font not found at', BUNDLED_FONT_REGULAR, '— ₹ symbol will not render correctly')
+  console.error('[Invoice PDF] Bundled Unicode font not found in any of', FONT_DIR_CANDIDATES, '— ₹ symbol will not render correctly')
   return { fontRegular: 'Helvetica', fontBold: 'Helvetica-Bold' }
 }
 
@@ -285,7 +303,7 @@ function renderInvoiceToDoc(
 
     const productId = String(item.productId || '')
     const gstRate = Number(itemGstRates[productId] ?? 5)
-    const hsnCode = itemHsnCodes[productId] || '5804'
+    const hsnCode = itemHsnCodes[productId] || '5407'
     const gstHalf = gstRate / 2
     const unitPrice = Number(item.unitPrice || 0)
     const qty = Number(item.quantity || 0)
@@ -323,6 +341,18 @@ function renderInvoiceToDoc(
     doc.text(`₹${lineTotal.toLocaleString('en-IN')}`, colX.total, y, { width: 70, align: 'right' })
     y += rowHeight
   }
+
+  // ── Total quantity (pieces across every line) ──
+  const totalQty = items.reduce((sum, item) => sum + Number(item.quantity || 0), 0)
+  y += 4
+  ensureSpace(26)
+  doc.moveTo(leftCol, y).lineTo(leftCol + pageWidth, y).strokeColor('#ddd').stroke()
+  y += 6
+  doc.fontSize(8).font(fontBold).fillColor('#333')
+  doc.text('Total Quantity', colX.product, y, { width: 150 })
+  // Same right edge as the Qty column, but wider so a large total never wraps.
+  doc.text(String(totalQty), colX.qty - 20, y, { width: 45, align: 'right' })
+  y += 12
 
   y += 8
   ensureSpace(40)

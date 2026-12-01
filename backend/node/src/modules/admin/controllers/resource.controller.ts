@@ -221,7 +221,7 @@ export const resourceConfig: Record<string, ResourceConfig> = {
   products: {
     model: Product,
     entity: 'product',
-    writable: ['code', 'name', 'slug', 'type', 'description', 'categoryId', 'subCategoryId', 'price', 'originalPrice', 'stockQty', 'enableBackInStockNotify', 'imageUrl', 'color', 'gender', 'ageGroup', 'hasVariants', 'status', 'featured', 'isNew', 'isBestSeller', 'sortOrder', 'gstRate', 'weightKg', 'lengthCm', 'breadthCm', 'heightCm', 'metaTitle', 'metaDescription', 'metadata'],
+    writable: ['code', 'name', 'slug', 'type', 'description', 'categoryId', 'subCategoryId', 'price', 'originalPrice', 'stockQty', 'enableBackInStockNotify', 'imageUrl', 'color', 'gender', 'ageGroup', 'hasVariants', 'status', 'featured', 'isNew', 'isBestSeller', 'isPrebooking', 'prebookingDispatchDate', 'prebookingDispatchDays', 'prebookingNote', 'sortOrder', 'gstRate', 'weightKg', 'lengthCm', 'breadthCm', 'heightCm', 'metaTitle', 'metaDescription', 'metadata'],
     imageFields: ['imageUrl'],
     defaultOrder: [['sortOrder', 'ASC'], ['id', 'DESC']],
     validationSchema: productCreateSchema,

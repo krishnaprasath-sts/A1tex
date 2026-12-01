@@ -10,7 +10,7 @@ export interface FormSectionProps {
 export default function FormSection({ title, icon, children, className = '' }: FormSectionProps) {
   return (
     <div className={`mb-8 ${className}`}>
-      <h3 className="mb-4 flex items-center gap-2 text-[13.5px] font-bold uppercase tracking-widest text-[var(--gold)]">
+      <h3 className="mb-4 flex items-center gap-2 text-[15px] font-bold text-[var(--text)]">
         {icon}
         {title}
       </h3>
@@ -22,7 +22,7 @@ export default function FormSection({ title, icon, children, className = '' }: F
 export function FormSectionFull({ title, icon, children, className = '' }: FormSectionProps) {
   return (
     <div className={`mb-8 ${className}`}>
-      <h3 className="mb-4 flex items-center gap-2 text-[13.5px] font-bold uppercase tracking-widest text-[var(--gold)]">
+      <h3 className="mb-4 flex items-center gap-2 text-[15px] font-bold text-[var(--text)]">
         {icon}
         {title}
       </h3>

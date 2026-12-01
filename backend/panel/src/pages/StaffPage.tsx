@@ -124,17 +124,17 @@ export default function StaffPage() {
   const isMutating = createMut.isPending || updateMut.isPending
 
   return (
-    <div className="min-h-screen bg-[var(--bg)] p-6">
+    <div>
       <div className="mx-auto max-w-5xl">
         {/* Header */}
         <div className="mb-6 flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-[var(--charcoal)]">Staff Members</h1>
+            <h1 className="text-[22px] font-bold tracking-[-0.02em] text-[var(--text)]">Staff Members</h1>
             <p className="mt-1 text-sm text-[var(--muted)]">Manage your team — create accounts, assign roles, activate or deactivate.</p>
           </div>
           <button
             onClick={openCreate}
-            className="flex items-center gap-2 rounded-lg bg-[var(--burgundy)] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[var(--burgundy-dark)]"
+            className="flex items-center gap-2 rounded-full bg-[var(--burgundy)] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[var(--burgundy-dark)]"
           >
             <UserPlus className="h-4 w-4" />
             Add Staff
@@ -345,7 +345,7 @@ export default function StaffPage() {
                 <button
                   type="submit"
                   disabled={isMutating}
-                  className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-[var(--burgundy)] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-70"
+                  className="flex flex-1 items-center justify-center gap-2 rounded-full bg-[var(--burgundy)] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-70"
                 >
                   {isMutating && <Loader2 className="h-4 w-4 animate-spin" />}
                   {editTarget ? 'Save Changes' : 'Create Staff Member'}

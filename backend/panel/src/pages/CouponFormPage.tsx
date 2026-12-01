@@ -194,7 +194,7 @@ export default function CouponFormPage() {
         <button
           type="button"
           onClick={() => navigate(config.path)}
-          className="inline-flex items-center gap-2 rounded border border-[var(--line)] px-3 py-2 text-sm font-semibold text-[var(--gold)] transition-colors hover:bg-[var(--burgundy-soft)]"
+          className="inline-flex items-center gap-2 rounded-full border border-[var(--line)] px-3 py-2 text-sm font-semibold text-[var(--text)] transition-colors hover:bg-[var(--burgundy-soft)]"
         >
           <ArrowLeft className="h-4 w-4" />
           <span>Back to {config.title}</span>
@@ -208,10 +208,10 @@ export default function CouponFormPage() {
               {isEdit ? <Check className="h-5 w-5" /> : <Plus className="h-5 w-5" />}
             </div>
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-[var(--burgundy)]">
+              <p className="text-[12.5px] text-[var(--muted)]">
                 {config.eyebrow}
               </p>
-              <h1 className="font-display text-2xl font-semibold text-[var(--gold)] md:text-3xl">
+              <h1 className="text-[22px] font-bold tracking-[-0.02em] text-[var(--text)]">
                 {isEdit ? 'Update' : 'Create'} Coupon
               </h1>
             </div>
@@ -223,7 +223,7 @@ export default function CouponFormPage() {
 
             {/* Code */}
             <div className="md:col-span-2 space-y-2">
-              <label className="block text-[14px] font-bold uppercase tracking-widest text-[var(--muted)]">
+              <label className="block text-[12.5px] font-semibold text-[var(--text)]">
                 Coupon Code <span className="text-red-400">*</span>
               </label>
               <input
@@ -241,7 +241,7 @@ export default function CouponFormPage() {
 
             {/* Type */}
             <div className="space-y-2">
-              <label className="block text-[14px] font-bold uppercase tracking-widest text-[var(--muted)]">
+              <label className="block text-[12.5px] font-semibold text-[var(--text)]">
                 Discount Type <span className="text-red-400">*</span>
               </label>
                 <select
@@ -261,7 +261,7 @@ export default function CouponFormPage() {
 
             {/* Value */}
             <div className="space-y-2">
-              <label className="block text-[14px] font-bold uppercase tracking-widest text-[var(--muted)]">
+              <label className="block text-[12.5px] font-semibold text-[var(--text)]">
                 {type === 'percentage' ? 'Discount %' : 'Discount Amount (₹)'}
                 <span className="text-red-400"> *</span>
               </label>
@@ -289,7 +289,7 @@ export default function CouponFormPage() {
             {/* Max Discount (only for percentage) */}
             {type === 'percentage' && (
               <div className="space-y-2">
-                <label className="block text-[14px] font-bold uppercase tracking-widest text-[var(--muted)]">
+                <label className="block text-[12.5px] font-semibold text-[var(--text)]">
                   Max Discount Cap (₹) <span className="text-xs font-normal lowercase tracking-normal text-[var(--muted)]">(optional)</span>
                 </label>
                 <input
@@ -310,7 +310,7 @@ export default function CouponFormPage() {
 
             {/* Min Cart Value */}
             <div className="space-y-2">
-              <label className="block text-[14px] font-bold uppercase tracking-widest text-[var(--muted)]">
+              <label className="block text-[12.5px] font-semibold text-[var(--text)]">
                 Min Cart Value (₹) <span className="text-xs font-normal lowercase tracking-normal text-[var(--muted)]">(optional)</span>
               </label>
               <input
@@ -330,7 +330,7 @@ export default function CouponFormPage() {
 
             {/* Usage Limit */}
             <div className="space-y-2">
-              <label className="block text-[14px] font-bold uppercase tracking-widest text-[var(--muted)]">
+              <label className="block text-[12.5px] font-semibold text-[var(--text)]">
                 Total Usage Limit <span className="text-xs font-normal lowercase tracking-normal text-[var(--muted)]">(optional)</span>
               </label>
               <input
@@ -349,7 +349,7 @@ export default function CouponFormPage() {
 
             {/* Per User Limit */}
             <div className="space-y-2">
-              <label className="block text-[14px] font-bold uppercase tracking-widest text-[var(--muted)]">
+              <label className="block text-[12.5px] font-semibold text-[var(--text)]">
                 Per User Limit <span className="text-xs font-normal lowercase tracking-normal text-[var(--muted)]">(default: 1)</span>
               </label>
               <input
@@ -368,7 +368,7 @@ export default function CouponFormPage() {
 
             {/* Starts At */}
             <div className="space-y-2">
-              <label className="block text-[14px] font-bold uppercase tracking-widest text-[var(--muted)]">
+              <label className="block text-[12.5px] font-semibold text-[var(--text)]">
                 Starts At <span className="text-xs font-normal lowercase tracking-normal text-[var(--muted)]">(optional)</span>
               </label>
               <input
@@ -385,7 +385,7 @@ export default function CouponFormPage() {
 
             {/* Expires At */}
             <div className="space-y-2">
-              <label className="block text-[14px] font-bold uppercase tracking-widest text-[var(--muted)]">
+              <label className="block text-[12.5px] font-semibold text-[var(--text)]">
                 Expires At <span className="text-xs font-normal lowercase tracking-normal text-[var(--muted)]">(optional)</span>
               </label>
               <input
@@ -407,7 +407,7 @@ export default function CouponFormPage() {
                   type="checkbox"
                   checked={active}
                   onChange={e => setActive(e.target.checked)}
-                  className="h-4 w-4 accent-[#520001] cursor-pointer"
+                  className="h-4 w-4 accent-[#6b2170] cursor-pointer"
                 />
                 <span className="text-sm font-semibold text-[var(--text)]">Active</span>
               </label>
@@ -415,7 +415,7 @@ export default function CouponFormPage() {
 
             {/* Description */}
             <div className="md:col-span-2 space-y-2">
-              <label className="block text-[14px] font-bold uppercase tracking-widest text-[var(--muted)]">
+              <label className="block text-[12.5px] font-semibold text-[var(--text)]">
                 Description <span className="text-xs font-normal lowercase tracking-normal text-[var(--muted)]">(optional)</span>
               </label>
               <textarea
@@ -432,7 +432,7 @@ export default function CouponFormPage() {
 
             {/* Eligible Customers */}
             <div className="md:col-span-2 space-y-2">
-              <label className="block text-[14px] font-bold uppercase tracking-widest text-[var(--muted)]">
+              <label className="block text-[12.5px] font-semibold text-[var(--text)]">
                 Eligible Customers
               </label>
               <div className="rounded border border-[var(--line)] bg-[var(--panel-strong)] p-3">
@@ -466,7 +466,7 @@ export default function CouponFormPage() {
                             type="checkbox"
                             checked={customerIds.includes(c.customerId)}
                             onChange={() => toggleCustomer(c.customerId)}
-                            className="h-4 w-4 accent-[#520001]"
+                            className="h-4 w-4 accent-[#6b2170]"
                           />
                           <span className="text-sm text-[var(--text)]">
                             {c.name || c.email || `#${c.customerId}`}
@@ -495,14 +495,14 @@ export default function CouponFormPage() {
             <button
               type="button"
               onClick={() => navigate(config.path)}
-              className="rounded border border-[var(--line)] px-5 py-2.5 text-sm font-bold text-[var(--gold)] transition-colors hover:bg-[var(--burgundy-soft)]"
+              className="rounded-full border border-[var(--line)] px-5 py-2.5 text-sm font-semibold text-[var(--text)] transition-colors hover:bg-[var(--burgundy-soft)]"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saveMutation.isPending}
-              className="inline-flex items-center justify-center gap-2 rounded bg-[var(--gold)] px-6 py-2.5 text-sm font-bold uppercase tracking-[0.14em] text-white transition-colors hover:opacity-90 disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-[var(--burgundy)] px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:opacity-90 disabled:opacity-50 cursor-pointer"
             >
               {saveMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
               {saveMutation.isPending ? 'Saving…' : isEdit ? 'Update Coupon' : 'Create Coupon'}

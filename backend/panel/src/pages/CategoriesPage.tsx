@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Boxes, ChevronLeft, ChevronRight, Edit3, ExternalLink, HelpCircle, Info, Loader2, Plus, Search, ToggleLeft, ToggleRight, Trash2 } from 'lucide-react'
+import { AlertTriangle, Boxes, Edit3, ExternalLink, HelpCircle, Info, Loader2, Plus, Search, ToggleLeft, ToggleRight, Trash2 } from 'lucide-react'
 import { deleteResource, listResource, resolveImageUrl, storefrontBaseUrl, updateResource } from '../services/api'
+import Pagination, { PageSizeSelect, usePageSize } from '../components/Pagination'
 import { DeleteConfirmDialog } from './ResourceShared'
 
-const ITEMS_PER_PAGE = 100
 
 export default function CategoriesPage() {
   const navigate = useNavigate()
@@ -13,6 +13,7 @@ export default function CategoriesPage() {
   const queryClient = useQueryClient()
   const [deleteTarget, setDeleteTarget] = useState<Record<string, unknown> | null>(null)
   const [currentPage, setCurrentPage] = useState(1)
+  const [pageSize, setPageSize] = usePageSize('categories')
   const [selectedIds, setSelectedIds] = useState<Set<string | number>>(new Set())
   const [bulkDeleteConfirm, setBulkDeleteConfirm] = useState(false)
   const [filterParent, setFilterParent] = useState<string>('all')
@@ -33,8 +34,8 @@ export default function CategoriesPage() {
   }, [successMsg])
 
   const { data, isLoading, refetch } = useQuery({
-    queryKey: ['resource', 'categories', currentPage, searchQuery],
-    queryFn: () => listResource('categories', currentPage, ITEMS_PER_PAGE, searchQuery.trim() || undefined),
+    queryKey: ['resource', 'categories', 'all', searchQuery],
+    queryFn: () => listResource('categories', 1, 1000, searchQuery.trim() || undefined),
   })
 
   const allItems = (data?.items || []) as any[]
@@ -85,7 +86,12 @@ export default function CategoriesPage() {
   }, [allItems, filterParent, searchQuery])
 
   const totalItems = items.length
-  const totalPages = Math.max(1, Math.ceil(totalItems / ITEMS_PER_PAGE))
+  const pageItems = items.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+
+  // A new filter or search starts again from its first page.
+  useEffect(() => {
+    setCurrentPage(1)
+  }, [filterParent, searchQuery])
 
   const [deleteError, setDeleteError] = useState('')
   const [dialogError, setDialogError] = useState('')
@@ -151,7 +157,7 @@ export default function CategoriesPage() {
     },
   })
 
-  const allSelected = items.length > 0 && items.every((item: any) => selectedIds.has(item.id))
+  const allSelected = pageItems.length > 0 && pageItems.every((item: any) => selectedIds.has(item.id))
   const selectedCount = selectedIds.size
 
   const toggleSelect = (id: string | number) => {
@@ -165,7 +171,7 @@ export default function CategoriesPage() {
 
   const toggleSelectAll = () => {
     if (allSelected) setSelectedIds(new Set())
-    else setSelectedIds(new Set(items.map((item: any) => item.id)))
+    else setSelectedIds(new Set(pageItems.map((item: any) => item.id)))
   }
 
   // Count children per parent for stats
@@ -181,14 +187,14 @@ export default function CategoriesPage() {
 
   return (
     <div className="space-y-6">
-      <section className="admin-card rounded-lg p-6">
+      <section>
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-[var(--burgundy)]">
+            <p className="text-[12.5px] text-[var(--muted)]">
               Product Categories & Collections
             </p>
-            <h1 className="mt-2 flex items-center gap-3 font-display text-3xl font-semibold text-[var(--gold)] md:text-4xl">
-              <Boxes className="h-7 w-7 md:h-8 md:w-8" />
+            <h1 className="flex items-center gap-2.5 text-[22px] font-bold tracking-[-0.02em] text-[var(--text)]">
+              <Boxes className="h-6 w-6 text-[var(--burgundy)]" />
               Categories & Collections
             </h1>
           </div>
@@ -211,7 +217,7 @@ export default function CategoriesPage() {
             <button
               type="button"
               onClick={() => navigate('/categories/new')}
-              className="inline-flex items-center gap-2 rounded bg-[var(--gold)] px-4 py-2.5 text-sm font-bold text-white transition-colors hover:opacity-90"
+              className="inline-flex items-center gap-2 rounded-full bg-[var(--burgundy)] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:opacity-90"
             >
               <Plus className="h-4 w-4" />
               Add New
@@ -307,16 +313,9 @@ export default function CategoriesPage() {
       </section>
 
       <section className="admin-card overflow-hidden rounded-lg">
-        {!isLoading && items.length > 0 && (
+        {(isLoading || items.length > 0) && (
           <div className="flex items-center justify-between border-b border-[var(--line)] px-5 py-3">
-            <p className="text-[14.5px] font-semibold text-[var(--muted)]">
-              Showing{' '}
-              <span className="text-[var(--text)]">
-                {items.length}
-              </span>
-              {' '}of{' '}
-              <span className="text-[var(--text)]">{allItems.length}</span> total categories
-            </p>
+            <PageSizeSelect pageSize={pageSize} onPageSizeChange={setPageSize} onPageChange={setCurrentPage} />
             {selectedCount > 0 && (
               <p className="text-sm font-semibold text-[var(--burgundy)]">{selectedCount} selected</p>
             )}
@@ -355,7 +354,7 @@ export default function CategoriesPage() {
                         type="checkbox"
                         checked={allSelected}
                         onChange={toggleSelectAll}
-                        className="h-4 w-4 accent-[#520001] cursor-pointer"
+                        className="h-4 w-4 accent-[#6b2170] cursor-pointer"
                       />
                     </th>
                     <th className="w-12 border border-[var(--line)] px-2 py-3.5 text-center text-xs font-bold text-[var(--muted)]">S.No</th>
@@ -379,7 +378,7 @@ export default function CategoriesPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {items.map((item: any, idx: number) => {
+                  {pageItems.map((item: any, idx: number) => {
                     const parent = item.parentId ? parentMap.get(item.parentId) : null
                     const resolvedImg = resolveImageUrl(item.imageUrl)
                     const isChild = Boolean(item.parentId)
@@ -397,11 +396,11 @@ export default function CategoriesPage() {
                             type="checkbox"
                             checked={selectedIds.has(item.id)}
                             onChange={() => toggleSelect(item.id)}
-                            className="h-4 w-4 accent-[#520001] cursor-pointer"
+                            className="h-4 w-4 accent-[#6b2170] cursor-pointer"
                           />
                         </td>
                         <td className="w-12 border border-[var(--line)] px-2 py-3.5 text-center text-xs font-bold text-[var(--muted)]">
-                          {idx + 1}
+                          {(currentPage - 1) * pageSize + idx + 1}
                         </td>
                         <td className="w-16 border border-[var(--line)] px-3 py-3.5 text-center">
                           {item.imageUrl ? (
@@ -494,7 +493,7 @@ export default function CategoriesPage() {
                               type="button"
                               onClick={() => navigate(`/categories/edit/${item.id}`, { state: { item } })}
                               title="Edit Category / Collection"
-                              className="rounded border border-[var(--line)] p-2 text-[var(--gold)] transition-colors hover:bg-[var(--burgundy-soft)]"
+                              className="rounded-lg border border-[var(--line)] p-2 text-[var(--gold)] transition-colors hover:bg-[var(--burgundy-soft)]"
                             >
                               <Edit3 className="h-4 w-4" />
                             </button>
@@ -503,14 +502,14 @@ export default function CategoriesPage() {
                               target="_blank"
                               rel="noopener noreferrer"
                               title="View Collection on Storefront"
-                              className="rounded border border-[var(--line)] p-2 text-[var(--gold)] transition-colors hover:bg-[var(--burgundy-soft)]"
+                              className="rounded-lg border border-[var(--line)] p-2 text-[var(--gold)] transition-colors hover:bg-[var(--burgundy-soft)]"
                             >
                               <ExternalLink className="h-4 w-4" />
                             </a>
                             <button
                               type="button"
                               onClick={() => setDeleteTarget(item)}
-                              className="rounded border border-red-200 p-2 text-red-700 transition-colors hover:bg-red-50"
+                              className="rounded-lg border border-red-200 p-2 text-red-700 transition-colors hover:bg-red-50"
                               title="Delete Category"
                             >
                               <Trash2 className="h-4 w-4" />
@@ -525,32 +524,8 @@ export default function CategoriesPage() {
             </div>
 
             {/* Pagination */}
-            {totalPages > 1 && (
-              <div className="flex items-center justify-between border-t border-[var(--line)] px-5 py-3">
-                <p className="text-xs text-[var(--muted)]">
-                  Page {currentPage} of {totalPages}
-                </p>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                    disabled={currentPage === 1}
-                    className="inline-flex items-center gap-1 rounded border border-[var(--line)] px-3 py-1.5 text-[13px] font-bold text-[var(--gold)] transition-colors hover:bg-[var(--burgundy-soft)] disabled:opacity-50"
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                    Prev
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                    disabled={currentPage === totalPages}
-                    className="inline-flex items-center gap-1 rounded border border-[var(--line)] px-3 py-1.5 text-[13px] font-bold text-[var(--gold)] transition-colors hover:bg-[var(--burgundy-soft)] disabled:opacity-50"
-                  >
-                    Next
-                    <ChevronRight className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
+            {totalItems > 0 && (
+              <Pagination page={currentPage} pageSize={pageSize} total={totalItems} onPageChange={setCurrentPage} />
             )}
           </>
         )}
@@ -574,7 +549,7 @@ export default function CategoriesPage() {
       {/* Bulk Delete Confirmation */}
       {bulkDeleteConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-          <div className="mx-4 w-full max-w-md rounded-lg border border-[var(--line)] bg-[var(--panel)] p-6 shadow-2xl">
+          <div className="mx-4 w-full max-w-md rounded-[18px] border border-[var(--line)] bg-[var(--panel)] p-6 shadow-2xl">
             <div className="flex items-start gap-4">
               <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-red-100 text-red-600">
                 <AlertTriangle className="h-5 w-5" />
@@ -595,7 +570,7 @@ export default function CategoriesPage() {
                 type="button"
                 onClick={() => setBulkDeleteConfirm(false)}
                 disabled={bulkDeleteMutation.isPending}
-                className="rounded border border-[var(--line)] px-4 py-2 text-sm font-bold text-[var(--burgundy)] transition-colors hover:bg-[var(--gold-soft)] disabled:opacity-50"
+                className="rounded-full border border-[var(--line)] px-4 py-2 text-sm font-semibold text-[var(--burgundy)] transition-colors hover:bg-[var(--gold-soft)] disabled:opacity-50"
               >
                 Cancel
               </button>
@@ -603,7 +578,7 @@ export default function CategoriesPage() {
                 type="button"
                 onClick={() => bulkDeleteMutation.mutate(Array.from(selectedIds))}
                 disabled={bulkDeleteMutation.isPending}
-                className="flex items-center gap-2 rounded bg-red-600 px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-red-700 disabled:opacity-50"
+                className="flex items-center gap-2 rounded-full bg-red-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-red-700 disabled:opacity-50"
               >
                 {bulkDeleteMutation.isPending ? (
                   <Loader2 className="h-4 w-4 animate-spin" />

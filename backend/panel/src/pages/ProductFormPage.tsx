@@ -12,6 +12,8 @@ import type { ResourceConfig } from '../app/resources'
 import { resources } from '../app/resources'
 import FieldWithTooltip from '../components/FieldWithTooltip'
 import PreviewCard from '../components/PreviewCard'
+import { SIZE_PRESETS, SIZE_LABELS, addSize, buildSizeStock, defaultSizesFor, toggleSize } from '../services/sizePresets'
+import type { ProductAudience } from '../services/sizePresets'
 
 const config: ResourceConfig = resources.find(r => r.api === 'products')!
 const catConfig: ResourceConfig = resources.find(r => r.api === 'categories')!
@@ -24,7 +26,16 @@ const GST_OPTIONS = [
   { value: '28', label: '28% (SGST 14% + CGST 14%)' },
 ]
 
-type ProductAudience = 'women' | 'kids' | 'men' | 'unisex'
+/** One folded saree. Shown for a product that has no parcel details saved yet. */
+const PARCEL_DEFAULTS = { weightKg: 0.5, lengthCm: 30, breadthCm: 25, heightCm: 5 }
+/** Couriers bill volumetric weight as L x B x H (cm) / 5000. */
+const VOLUMETRIC_DIVISOR = 5000
+
+/** A saved parcel value as form text, or the default when the product has none. */
+function parcelText(saved: unknown, fallback: number): string {
+  const n = Number(saved)
+  return saved != null && saved !== '' && Number.isFinite(n) && n > 0 ? String(n) : String(fallback)
+}
 
 const SAREE_COLOR_PRESETS = [
   { name: 'Maroon', hex: '#800000' },
@@ -37,13 +48,6 @@ const SAREE_COLOR_PRESETS = [
   { name: 'Deep Purple', hex: '#4B0082' },
   { name: 'Copper Orange', hex: '#D97706' },
   { name: 'Midnight Black', hex: '#1F2937' },
-]
-
-const SAREE_SIZE_PRESETS = [
-  'Free Size',
-  '5.5M + 0.8M Blouse',
-  '6.2M (With Blouse)',
-  '5.5M (Without Blouse)',
 ]
 
 function slugify(str: string): string {
@@ -59,9 +63,9 @@ function slugify(str: string): string {
 
 const SectionCard = ({ title, icon, children }: { title: string, icon?: React.ReactNode, children: React.ReactNode }) => (
   <div className="rounded-xl border border-[var(--line)] bg-white shadow-sm overflow-hidden mb-6 transition-all hover:shadow-md">
-    <div className="border-b border-[var(--line)] bg-[#FCFBF9] px-6 py-4 flex items-center gap-2">
+    <div className="border-b border-[var(--line)] bg-[var(--panel-strong)] px-6 py-4 flex items-center gap-2">
       {icon && <span className="text-[var(--burgundy)]">{icon}</span>}
-      <h3 className="text-[13px] font-bold uppercase tracking-[0.15em] text-[var(--gold)]">{title}</h3>
+      <h3 className="text-[15px] font-bold text-[var(--text)]">{title}</h3>
     </div>
     <div className="p-6">
       {children}
@@ -107,9 +111,13 @@ export default function ProductFormPage() {
   const [featured, setFeatured] = useState(false)
   const [isNew, setIsNew] = useState(false)
   const [isBestSeller, setIsBestSeller] = useState(false)
+  const [isPrebooking, setIsPrebooking] = useState(false)
+  // Dispatch lead time in days (admin updates this as weaving progresses)
+  const [prebookingDispatchDays, setPrebookingDispatchDays] = useState('')
+  const [prebookingNote, setPrebookingNote] = useState('')
   const [enableBackInStockNotify, setEnableBackInStockNotify] = useState(false)
   const [washCare, setWashCare] = useState('Dry clean recommended. Store in a soft cotton cloth or saree bag.')
-  const [audience] = useState<ProductAudience>('women')
+  const [audience, setAudience] = useState<ProductAudience>('women')
   const [selectedParentId, setSelectedParentId] = useState('')
   const [selectedChildId, setSelectedChildId] = useState('')
 
@@ -122,8 +130,17 @@ export default function ProductFormPage() {
   const [variantStockQty, setVariantStockQty] = useState('10')
   const [variantLowStock, setVariantLowStock] = useState('2')
   const [variantGstRate, setVariantGstRate] = useState('5')
-  const [variantSize, setVariantSize] = useState('Free Size')
+  // Multi-select sizes: one variant is created per selected size (same color / price / image).
+  const [variantSizes, setVariantSizes] = useState<string[]>(['Free Size'])
   const [variantSizeInput, setVariantSizeInput] = useState('')
+  // Optional per-size stock override (keyed by size). Empty = use the shared Stock Quantity.
+  const [sizeStockMap, setSizeStockMap] = useState<Record<string, string>>({})
+
+  // ─── Shipping parcel, per piece (used for courier booking and checkout shipping) ───
+  const [shipWeightKg, setShipWeightKg] = useState(String(PARCEL_DEFAULTS.weightKg))
+  const [shipLengthCm, setShipLengthCm] = useState(String(PARCEL_DEFAULTS.lengthCm))
+  const [shipBreadthCm, setShipBreadthCm] = useState(String(PARCEL_DEFAULTS.breadthCm))
+  const [shipHeightCm, setShipHeightCm] = useState(String(PARCEL_DEFAULTS.heightCm))
 
   const [touched, setTouched] = useState<Record<string, boolean>>({})
   const [slugManuallyEdited, setSlugManuallyEdited] = useState(false)
@@ -145,13 +162,21 @@ export default function ProductFormPage() {
       setName(String(editItem.name || ''))
       setSlug(String(editItem.slug || ''))
       setDescription(String(editItem.description || ''))
+      setAudience((['women', 'men', 'kids', 'unisex'].includes(String(editItem.gender)) ? String(editItem.gender) : 'women') as ProductAudience)
       setCategory(String(editItem.category || ''))
       setImageUrl(String(editItem.imageUrl || ''))
       setFeatured(Boolean(editItem.featured))
       setIsNew(Boolean(editItem.isNew))
       setIsBestSeller(Boolean(editItem.isBestSeller))
+      setIsPrebooking(Boolean((editItem as any).isPrebooking))
+      setPrebookingDispatchDays((editItem as any).prebookingDispatchDays != null ? String((editItem as any).prebookingDispatchDays) : '')
+      setPrebookingNote(String((editItem as any).prebookingNote || ''))
       setEnableBackInStockNotify(Boolean(editItem.enableBackInStockNotify))
       setWashCare(String((editItem.metadata as any)?.washCare || 'Dry clean recommended. Store in a soft cotton cloth or saree bag.'))
+      setShipWeightKg(parcelText(editItem.weightKg, PARCEL_DEFAULTS.weightKg))
+      setShipLengthCm(parcelText(editItem.lengthCm, PARCEL_DEFAULTS.lengthCm))
+      setShipBreadthCm(parcelText(editItem.breadthCm, PARCEL_DEFAULTS.breadthCm))
+      setShipHeightCm(parcelText(editItem.heightCm, PARCEL_DEFAULTS.heightCm))
       setSlugManuallyEdited(true)
     }
   }, [editItem])
@@ -256,6 +281,21 @@ export default function ProductFormPage() {
       errors.slug = 'Slug must be lowercase alphanumeric with hyphens only'
     }
 
+    const weight = Number(shipWeightKg)
+    if (shipWeightKg.trim() === '' || !Number.isFinite(weight) || weight < 0.05 || weight > 50) {
+      errors.shipWeightKg = 'Enter the packed weight of one piece, between 0.05 and 50 kg'
+    }
+    for (const [key, label, value] of [
+      ['shipLengthCm', 'length', shipLengthCm],
+      ['shipBreadthCm', 'breadth', shipBreadthCm],
+      ['shipHeightCm', 'height', shipHeightCm],
+    ] as const) {
+      const cm = Number(value)
+      if (value.trim() === '' || !Number.isFinite(cm) || cm < 1 || cm > 200) {
+        errors[key] = `Enter the packed ${label} of one piece, between 1 and 200 cm`
+      }
+    }
+
     if (!isEdit) {
       if (!variantPrice || isNaN(Number(variantPrice)) || Number(variantPrice) <= 0) {
         errors.variantPrice = 'Please enter a valid selling price'
@@ -266,6 +306,20 @@ export default function ProductFormPage() {
       if (!variantStockQty || isNaN(parseInt(variantStockQty, 10)) || parseInt(variantStockQty, 10) < 0) {
         errors.variantStockQty = 'Please enter a valid stock quantity'
       }
+      if (variantSizes.length === 0) {
+        errors.variantSizes = audience === 'kids'
+          ? 'Please select at least one age group'
+          : 'Please select at least one size'
+      } else if (variantSizes.length > 12) {
+        errors.variantSizes = 'Maximum 12 sizes per product'
+      }
+      for (const size of variantSizes) {
+        const raw = sizeStockMap[size]
+        if (raw != null && raw.trim() !== '' && (isNaN(parseInt(raw, 10)) || parseInt(raw, 10) < 0)) {
+          errors.variantSizes = `Invalid stock for size ${size}`
+          break
+        }
+      }
     }
 
     return errors
@@ -273,8 +327,24 @@ export default function ProductFormPage() {
 
   const allErrors = useMemo(() => validateForm(), [
     name, effectiveCategoryId, imageUrl, isEdit, editItem, slug,
-    variantPrice, variantOriginalPrice, variantStockQty
+    variantPrice, variantOriginalPrice, variantStockQty, variantSizes, sizeStockMap, audience,
+    shipWeightKg, shipLengthCm, shipBreadthCm, shipHeightCm,
   ])
+
+  // What the courier will bill one piece on, and how checkout counts it.
+  const parcelBilling = useMemo(() => {
+    const weight = Number(shipWeightKg)
+    const volume = Number(shipLengthCm) * Number(shipBreadthCm) * Number(shipHeightCm)
+    if (!(weight > 0) || !(volume > 0)) return null
+    const volumetricKg = Math.round((volume / VOLUMETRIC_DIVISOR) * 100) / 100
+    return {
+      volumetricKg,
+      chargeableKg: Math.max(weight, volumetricKg),
+      sizeDecides: volumetricKg > weight,
+      // Same rule as checkout: up to 1 kg is one unit, then one more per started 500 g.
+      checkoutUnits: weight > 1 ? 1 + Math.ceil((weight - 1) / 0.5 - 1e-9) : 1,
+    }
+  }, [shipWeightKg, shipLengthCm, shipBreadthCm, shipHeightCm])
 
   const handleBlur = (field: string) => {
     setTouched(prev => ({ ...prev, [field]: true }))
@@ -352,6 +422,11 @@ export default function ProductFormPage() {
         variantPrice: true,
         variantOriginalPrice: true,
         variantStockQty: true,
+        variantSizes: true,
+        shipWeightKg: true,
+        shipLengthCm: true,
+        shipBreadthCm: true,
+        shipHeightCm: true,
       })
       const firstMsg = Object.values(errs)[0]
       setServerError(firstMsg || 'Please review the highlighted fields.')
@@ -374,11 +449,17 @@ export default function ProductFormPage() {
       isNew,
       isBestSeller,
       enableBackInStockNotify,
-      // Parcel Dimensions automatically handled in the background
-      weightKg: editItem?.weightKg != null ? Number(editItem.weightKg) : 0.5,
-      lengthCm: editItem?.lengthCm != null ? Number(editItem.lengthCm) : 10,
-      breadthCm: editItem?.breadthCm != null ? Number(editItem.breadthCm) : 10,
-      heightCm: editItem?.heightCm != null ? Number(editItem.heightCm) : 5,
+      isPrebooking,
+      prebookingDispatchDays: isPrebooking && prebookingDispatchDays.trim() !== '' && Number(prebookingDispatchDays) > 0
+        ? Math.min(365, Math.floor(Number(prebookingDispatchDays)))
+        : null,
+      prebookingDispatchDate: null,
+      prebookingNote: isPrebooking && prebookingNote.trim() ? prebookingNote.trim() : null,
+      // Packed weight and size of one piece — drives courier booking and checkout shipping.
+      weightKg: Number(shipWeightKg),
+      lengthCm: Number(shipLengthCm),
+      breadthCm: Number(shipBreadthCm),
+      heightCm: Number(shipHeightCm),
       metadata: {
         ...(editItem?.metadata ? (editItem.metadata as Record<string, unknown>) : {}),
         washCare: washCare.trim() || 'Dry clean recommended. Store in a soft cotton cloth or saree bag.',
@@ -394,9 +475,11 @@ export default function ProductFormPage() {
       payload.variantType = 'color'
       payload.colorName = variantColorName.trim() || 'Standard'
       payload.colorHex = variantColorHex || '#800000'
-      payload.size = variantSize.trim() || 'Free Size'
-      payload.sizes = null
-      payload.sizeStock = null
+      const sizes = variantSizes.map(sz => sz.trim()).filter(Boolean)
+      const sharedStock = parseInt(variantStockQty, 10) || 10
+      payload.size = sizes[0] || 'Free Size'
+      payload.sizes = sizes.length > 0 ? sizes : null
+      payload.sizeStock = buildSizeStock(sizes, sizeStockMap, sharedStock)
       // Auto-generated SKU via backend generateSku() if left blank
       payload.sku = sku.trim() || null
       payload.lowStockThreshold = parseInt(variantLowStock, 10) || 2
@@ -426,7 +509,7 @@ export default function ProductFormPage() {
         <button
           type="button"
           onClick={() => navigate(config.path)}
-          className="inline-flex items-center gap-2 rounded border border-[var(--line)] px-4 py-2 text-sm font-bold text-[var(--gold)] transition-colors hover:bg-[var(--burgundy-soft)]"
+          className="inline-flex items-center gap-2 rounded-full border border-[var(--line)] px-4 py-2 text-sm font-semibold text-[var(--text)] transition-colors hover:bg-[var(--burgundy-soft)]"
         >
           ← Back to Products
         </button>
@@ -435,7 +518,7 @@ export default function ProductFormPage() {
   }
 
   const getInputClass = (field: string) => {
-    const baseClass = 'w-full rounded-lg border border-[var(--line)] bg-[#F9FAFB] px-4 py-2.5 text-[15px] text-[var(--text)] outline-none transition-colors placeholder:text-[var(--muted)]/60 focus:border-[var(--burgundy)] focus:ring-4 focus:ring-[var(--burgundy-soft)]'
+    const baseClass = 'w-full rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-4 py-2.5 text-[15px] text-[var(--text)] outline-none transition-colors placeholder:text-[var(--muted)]/60 focus:border-[var(--burgundy)] focus:ring-4 focus:ring-[var(--burgundy-soft)]'
     if (touched[field] && allErrors[field]) {
       return `${baseClass} border-red-500 focus:border-red-500 focus:ring-red-100`
     }
@@ -449,7 +532,7 @@ export default function ProductFormPage() {
   return (
     <form onSubmit={submit} className="relative pb-24 max-w-7xl mx-auto">
       {/* Sticky Header */}
-      <div className="sticky top-0 z-40 -mx-4 mb-8 flex items-center justify-between border-b border-[var(--line)] bg-[#FCFBF9]/90 px-4 py-4 backdrop-blur-md sm:-mx-8 sm:px-8">
+      <div className="sticky top-14 z-10 -mx-4 mb-6 flex items-center justify-between border-b border-[var(--line)] bg-[var(--bg)]/90 px-4 py-3 backdrop-blur-md md:-mx-6 md:px-6 lg:top-16 lg:-mx-8 lg:px-8">
         <div className="flex items-center gap-4">
           <button
             type="button"
@@ -459,8 +542,8 @@ export default function ProductFormPage() {
             <ArrowLeft className="h-5 w-5" />
           </button>
           <div>
-            <h1 className="text-xl font-bold text-[var(--text)]">{isEdit ? 'Edit Saree' : 'Add New Saree'}</h1>
-            {isEdit && <p className="text-xs text-[var(--muted)] tracking-wider uppercase mt-0.5">{slug}</p>}
+            <h1 className="text-[22px] font-bold tracking-[-0.02em] text-[var(--text)]">{isEdit ? 'Edit Saree' : 'Add New Saree'}</h1>
+            {isEdit && <p className="text-[12.5px] text-[var(--muted)] mt-0.5">{slug}</p>}
           </div>
         </div>
         <div className="flex items-center gap-3">
@@ -475,7 +558,7 @@ export default function ProductFormPage() {
             type="button"
             onClick={() => submit()}
             disabled={saveMutation.isPending}
-            className="inline-flex items-center gap-2 rounded bg-[var(--burgundy)] px-6 py-2.5 text-sm font-bold tracking-wide text-white transition-all hover:bg-[#430000] hover:shadow-md disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-full bg-[var(--burgundy)] px-6 py-2.5 text-sm font-semibold text-white transition-all hover:bg-[var(--burgundy-dark)] hover:shadow-md disabled:opacity-50"
           >
             {saveMutation.isPending ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -524,7 +607,7 @@ export default function ProductFormPage() {
               </FieldWithTooltip>
 
               <div className="space-y-1.5">
-                <label className="block text-[13px] font-bold uppercase tracking-widest text-[var(--muted)]">
+                <label className="block text-[12.5px] font-semibold text-[var(--text)]">
                   Description
                 </label>
                 <textarea
@@ -537,9 +620,37 @@ export default function ProductFormPage() {
                 />
               </div>
 
+              <FieldWithTooltip label="Sell To / Audience" required tooltip="Who this product is for. Men and Kids products appear on the Men and Kids pages of the storefront; Unisex shows everywhere.">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {([
+                    { key: 'women', label: 'Women' },
+                    { key: 'men', label: 'Men' },
+                    { key: 'kids', label: 'Kids' },
+                    { key: 'unisex', label: 'Unisex' },
+                  ] as Array<{ key: ProductAudience; label: string }>).map(opt => (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() => {
+                        if (opt.key === audience) return
+                        setAudience(opt.key)
+                        if (!isEdit) {
+                          setVariantSizes(defaultSizesFor(opt.key))
+                          setSizeStockMap({})
+                          setVariantSizeInput('')
+                        }
+                      }}
+                      className={`rounded-full border px-3 py-2 text-[13px] font-semibold capitalize transition-colors ${audience === opt.key ? 'border-[var(--burgundy)] bg-[var(--burgundy)] text-white' : 'border-[var(--line)] bg-[var(--panel-strong)] text-[var(--muted)] hover:border-[var(--burgundy-soft)]'}`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </FieldWithTooltip>
+
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
-                  <label className="block text-[13px] font-bold uppercase tracking-widest text-[var(--muted)]">
+                  <label className="block text-[12.5px] font-semibold text-[var(--text)]">
                     Product Code / Item Code <span className="text-[11px] font-normal text-[var(--muted)]">(Optional)</span>
                   </label>
                   <input
@@ -554,7 +665,7 @@ export default function ProductFormPage() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="block text-[13px] font-bold uppercase tracking-widest text-[var(--muted)]">
+                  <label className="block text-[12.5px] font-semibold text-[var(--text)]">
                     Wash & Care Instructions
                   </label>
                   <input
@@ -574,11 +685,11 @@ export default function ProductFormPage() {
           <SectionCard title="Saree Photos" icon={<ImageIcon className="h-4 w-4" />}>
             <div className="space-y-4">
               <div>
-                <label className="block text-[13px] font-bold uppercase tracking-widest text-[var(--muted)] mb-2">
+                <label className="block text-[12.5px] font-semibold text-[var(--text)] mb-2">
                   Main Saree Image <span className="text-red-400">*</span>
                 </label>
                 {imageUrl ? (
-                  <div className="group relative overflow-hidden rounded-lg border border-[var(--line)] bg-[#F9FAFB]">
+                  <div className="group relative overflow-hidden rounded-lg border border-[var(--line)] bg-[var(--panel-strong)]">
                     <div className="flex items-center justify-center p-4 min-h-[16rem]">
                       <img
                         src={resolveImageUrl(imageUrl)}
@@ -591,14 +702,14 @@ export default function ProductFormPage() {
                         type="button"
                         disabled={uploading}
                         onClick={() => fileRef.current?.click()}
-                        className="rounded bg-white px-4 py-2 text-xs font-bold uppercase tracking-widest text-[var(--text)] transition-colors hover:bg-gray-100 shadow-sm disabled:opacity-50"
+                        className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-[var(--text)] transition-colors hover:bg-gray-100 shadow-sm disabled:opacity-50"
                       >
                         {uploading ? 'Uploading…' : 'Change Image'}
                       </button>
                       <button
                         type="button"
                         onClick={() => setImageUrl('')}
-                        className="rounded bg-red-600 px-4 py-2 text-xs font-bold uppercase tracking-widest text-white transition-colors hover:bg-red-700 shadow-sm"
+                        className="rounded-full bg-red-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-red-700 shadow-sm"
                       >
                         Remove
                       </button>
@@ -609,7 +720,7 @@ export default function ProductFormPage() {
                     type="button"
                     disabled={uploading}
                     onClick={() => fileRef.current?.click()}
-                    className="flex w-full cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-[var(--line)] bg-[#F9FAFB] px-4 py-10 text-center transition-all hover:border-[var(--burgundy)] hover:bg-[var(--burgundy-soft)] disabled:opacity-50 group"
+                    className="flex w-full cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-[var(--line)] bg-[var(--panel-strong)] px-4 py-10 text-center transition-all hover:border-[var(--burgundy)] hover:bg-[var(--burgundy-soft)] disabled:opacity-50 group"
                   >
                     {uploading ? (
                       <Loader2 className="h-8 w-8 animate-spin text-[var(--burgundy)]" />
@@ -647,14 +758,14 @@ export default function ProductFormPage() {
               {/* Optional Additional Photos */}
               <div className="border-t border-[var(--line)] pt-4">
                 <div className="flex items-center justify-between mb-3">
-                  <label className="block text-[12px] font-bold uppercase tracking-widest text-[var(--muted)]">
+                  <label className="block text-[12.5px] font-semibold text-[var(--text)]">
                     Additional Photos <span className="text-[11px] font-normal text-[var(--muted)]">(Optional — Pallu, Border, Blouse closeups)</span>
                   </label>
                   <span className="text-xs text-[var(--muted)]">{variantGallery.length}/6 photos</span>
                 </div>
                 <div className="grid grid-cols-4 gap-3">
                   {variantGallery.map((url, idx) => (
-                    <div key={idx} className="group relative overflow-hidden rounded-lg border border-[var(--line)] bg-[#F9FAFB] aspect-square">
+                    <div key={idx} className="group relative overflow-hidden rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] aspect-square">
                       <img
                         src={resolveImageUrl(url)}
                         alt={`Gallery ${idx + 1}`}
@@ -674,7 +785,7 @@ export default function ProductFormPage() {
                       type="button"
                       disabled={galleryUploading}
                       onClick={() => galleryFileRef.current?.click()}
-                      className="flex aspect-square cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-[var(--line)] bg-[#F9FAFB] text-center transition-all hover:border-[var(--burgundy)] hover:bg-[var(--burgundy-soft)] disabled:opacity-50 group"
+                      className="flex aspect-square cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-[var(--line)] bg-[var(--panel-strong)] text-center transition-all hover:border-[var(--burgundy)] hover:bg-[var(--burgundy-soft)] disabled:opacity-50 group"
                     >
                       {galleryUploading ? (
                         <Loader2 className="h-5 w-5 animate-spin text-[var(--burgundy)]" />
@@ -704,7 +815,7 @@ export default function ProductFormPage() {
           {/* Pricing, Color & Stock */}
           <SectionCard title={isEdit ? 'Variants & Stock' : 'Pricing, Color & Stock'} icon={isEdit ? <Layers className="h-4 w-4" /> : <Tag className="h-4 w-4" />}>
             {isEdit ? (
-              <div className="flex flex-col items-center gap-4 py-6 text-center bg-[#F9FAFB] rounded-lg border border-dashed border-[var(--line)]">
+              <div className="flex flex-col items-center gap-4 py-6 text-center bg-[var(--panel-strong)] rounded-lg border border-dashed border-[var(--line)]">
                 <div className="rounded-full bg-white p-3 shadow-sm">
                   <Layers className="h-6 w-6 text-[var(--gold)]" />
                 </div>
@@ -717,7 +828,7 @@ export default function ProductFormPage() {
                 <button
                   type="button"
                   onClick={() => navigate(`/variants?productId=${id}`)}
-                  className="inline-flex items-center gap-2 rounded bg-[var(--gold)] px-5 py-2 text-sm font-bold text-white transition-all hover:bg-[var(--gold-soft)] hover:shadow-md"
+                  className="inline-flex items-center gap-2 rounded-full bg-[var(--burgundy)] px-5 py-2 text-sm font-semibold text-white transition-all hover:bg-[var(--burgundy-dark)] hover:shadow-md"
                 >
                   <Layers className="h-4 w-4" />
                   Open Variants Manager
@@ -728,7 +839,7 @@ export default function ProductFormPage() {
                 {/* Pricing */}
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-1.5">
-                    <label className="block text-[13px] font-bold uppercase tracking-widest text-[var(--muted)]">
+                    <label className="block text-[12.5px] font-semibold text-[var(--text)]">
                       Selling Price (₹) <span className="text-red-500">*</span>
                     </label>
                     <div className="relative">
@@ -751,7 +862,7 @@ export default function ProductFormPage() {
 
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
-                      <label className="block text-[13px] font-bold uppercase tracking-widest text-[var(--muted)]">
+                      <label className="block text-[12.5px] font-semibold text-[var(--text)]">
                         Original MRP (₹) <span className="text-[11px] font-normal text-[var(--muted)]">(Optional)</span>
                       </label>
                       {discountPercent > 0 && (
@@ -782,7 +893,7 @@ export default function ProductFormPage() {
                 {/* Stock & GST */}
                 <div className="grid gap-4 sm:grid-cols-3 border-t border-[var(--line)] pt-4">
                   <div className="space-y-1.5">
-                    <label className="block text-[12px] font-bold uppercase tracking-widest text-[var(--muted)]">
+                    <label className="block text-[12.5px] font-semibold text-[var(--text)]">
                       Stock Quantity <span className="text-red-500">*</span>
                     </label>
                     <input
@@ -797,7 +908,7 @@ export default function ProductFormPage() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="block text-[12px] font-bold uppercase tracking-widest text-[var(--muted)]">
+                    <label className="block text-[12.5px] font-semibold text-[var(--text)]">
                       Low Stock Alert
                     </label>
                     <input
@@ -811,7 +922,7 @@ export default function ProductFormPage() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="block text-[12px] font-bold uppercase tracking-widest text-[var(--muted)]">
+                    <label className="block text-[12.5px] font-semibold text-[var(--text)]">
                       GST Rate
                     </label>
                     <select
@@ -828,7 +939,7 @@ export default function ProductFormPage() {
 
                 {/* Saree Color Palette */}
                 <div className="border-t border-[var(--line)] pt-4">
-                  <label className="block text-[13px] font-bold uppercase tracking-widest text-[var(--muted)] mb-2">
+                  <label className="block text-[12.5px] font-semibold text-[var(--text)] mb-2">
                     Saree Color
                   </label>
                   <div className="flex flex-wrap gap-2 mb-3">
@@ -890,35 +1001,118 @@ export default function ProductFormPage() {
                   </div>
                 </div>
 
-                {/* Saree Size / Length */}
+                {/* Sizes / Age Groups (multi-select — one variant per size) */}
                 <div className="border-t border-[var(--line)] pt-4">
-                  <label className="block text-[13px] font-bold uppercase tracking-widest text-[var(--muted)] mb-2">
-                    Saree Length / Size
+                  <label className="block text-[12.5px] font-semibold text-[var(--text)] mb-1">
+                    {SIZE_LABELS[audience].title} <span className="text-red-500">*</span>
+                    <span className="ml-2 text-[11px] font-normal normal-case tracking-normal text-[var(--muted)]">
+                      {variantSizes.length} selected
+                    </span>
                   </label>
+                  <p className="text-[11px] text-[var(--muted)] mb-2">{SIZE_LABELS[audience].hint}</p>
                   <div className="flex flex-wrap gap-2 mb-2">
-                    {SAREE_SIZE_PRESETS.map(size => {
-                      const active = variantSize === size
+                    {SIZE_PRESETS[audience].map(size => {
+                      const active = variantSizes.some(sz => sz.toLowerCase() === size.toLowerCase())
                       return (
                         <button
                           key={size}
                           type="button"
-                          onClick={() => setVariantSize(size)}
-                          className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors ${
+                          aria-pressed={active}
+                          onClick={() => setVariantSizes(prev => toggleSize(prev, size))}
+                          className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
                             active
                               ? 'border-[var(--burgundy)] bg-[var(--burgundy)] text-white'
-                              : 'border-[var(--line)] bg-[#F9FAFB] text-[var(--text)] hover:border-gray-400'
+                              : 'border-[var(--line)] bg-[var(--panel-strong)] text-[var(--text)] hover:border-gray-400'
                           }`}
                         >
-                          {size}
+                          {active ? '✓ ' : ''}{size}
                         </button>
                       )
                     })}
+                    {SIZE_PRESETS[audience].length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const all = SIZE_PRESETS[audience]
+                          const allSelected = all.every(sz => variantSizes.some(v => v.toLowerCase() === sz.toLowerCase()))
+                          setVariantSizes(allSelected ? [] : [...all])
+                        }}
+                        className="rounded-lg border border-dashed border-[var(--burgundy)] px-3 py-1.5 text-xs font-bold text-[var(--burgundy)] hover:bg-[var(--burgundy-soft)]"
+                      >
+                        {SIZE_PRESETS[audience].every(sz => variantSizes.some(v => v.toLowerCase() === sz.toLowerCase())) ? 'Clear all' : 'Select all'}
+                      </button>
+                    )}
                   </div>
+                  {variantSizes.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 mb-2">
+                      {variantSizes.map(size => (
+                        <span key={size} className="inline-flex items-center gap-1 rounded bg-[var(--burgundy-soft)] px-2 py-1 text-xs font-semibold text-[var(--burgundy)]">
+                          {size}
+                          <button
+                            type="button"
+                            aria-label={`Remove ${size}`}
+                            onClick={() => setVariantSizes(prev => prev.filter(sz => sz !== size))}
+                            className="text-[var(--burgundy)]/60 hover:text-[var(--burgundy)] leading-none"
+                          >
+                            ×
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  <input
+                    type="text"
+                    value={variantSizeInput}
+                    onChange={e => setVariantSizeInput(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault()
+                        setVariantSizes(prev => addSize(prev, variantSizeInput))
+                        setVariantSizeInput('')
+                      }
+                    }}
+                    onBlur={() => handleBlur('variantSizes')}
+                    maxLength={40}
+                    placeholder="Custom size — type and press Enter (e.g. 13-14Y, 5XL)"
+                    className={getInputClass('variantSizes')}
+                  />
+                  {touched.variantSizes && allErrors.variantSizes && (
+                    <p className="mt-1 text-[12px] font-semibold text-red-600">{allErrors.variantSizes}</p>
+                  )}
+
+                  {variantSizes.length > 1 && (
+                    <div className="mt-3 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] p-3">
+                      <p className="text-[12.5px] font-semibold text-[var(--muted)]">Stock per size</p>
+                      <p className="text-[11px] text-[var(--muted)] mb-2">
+                        Leave blank to use the shared Stock Quantity ({parseInt(variantStockQty, 10) || 0}) for that size.
+                      </p>
+                      <div className="grid gap-2 grid-cols-2 sm:grid-cols-3 md:grid-cols-4">
+                        {variantSizes.map(size => (
+                          <label key={size} className="flex items-center gap-2 rounded border border-[var(--line)] bg-white px-2 py-1.5">
+                            <span className="min-w-[48px] text-xs font-bold text-[var(--text)]">{size}</span>
+                            <input
+                              type="number"
+                              min="0"
+                              value={sizeStockMap[size] ?? ''}
+                              onChange={e => setSizeStockMap(prev => ({ ...prev, [size]: e.target.value }))}
+                              placeholder={String(parseInt(variantStockQty, 10) || 0)}
+                              className="w-full rounded border border-[var(--line)] bg-[var(--panel-strong)] px-2 py-1 text-sm outline-none focus:border-[var(--burgundy)]"
+                            />
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {!isEdit && variantSizes.length > 1 && (
+                    <p className="mt-2 text-[11px] font-semibold text-[var(--burgundy)]">
+                      {variantSizes.length} variants will be created ({variantColorName.trim() || 'Standard'} × {variantSizes.join(', ')}) with the same price and images.
+                    </p>
+                  )}
                 </div>
 
                 {/* SKU Code (Optional) */}
                 <div className="border-t border-[var(--line)] pt-4 space-y-1.5">
-                  <label className="block text-[13px] font-bold uppercase tracking-widest text-[var(--muted)]">
+                  <label className="block text-[12.5px] font-semibold text-[var(--text)]">
                     Variant SKU Code <span className="text-[11px] font-normal text-[var(--muted)]">(Optional)</span>
                   </label>
                   <input
@@ -987,10 +1181,85 @@ export default function ProductFormPage() {
             </div>
           </SectionCard>
 
+          {/* Shipping parcel (per piece) */}
+          <SectionCard title="Shipping Parcel" icon={<Package className="h-4 w-4" />}>
+            <div className="space-y-4">
+              <p className="text-[12px] leading-relaxed text-[var(--muted)]">
+                Packed weight and size of <strong className="text-[var(--text)]">one piece</strong>. Used to book the courier
+                (Shiprocket) and to work out shipping at checkout.
+              </p>
+
+              <FieldWithTooltip label="Weight (kg)" required tooltip="Weight of one piece with its packing. 500 g = 0.5">
+                <input
+                  type="number"
+                  min={0.05}
+                  max={50}
+                  step={0.05}
+                  inputMode="decimal"
+                  value={shipWeightKg}
+                  onChange={e => setShipWeightKg(e.target.value)}
+                  onBlur={() => handleBlur('shipWeightKg')}
+                  placeholder="0.5"
+                  className={getInputClass('shipWeightKg')}
+                />
+                {touched.shipWeightKg && allErrors.shipWeightKg && (
+                  <p className="mt-1 text-xs font-semibold text-red-600">{allErrors.shipWeightKg}</p>
+                )}
+              </FieldWithTooltip>
+
+              <FieldWithTooltip label="Packed size (cm)" required tooltip="Size of one piece after packing: length × breadth × height">
+                <div className="grid grid-cols-3 gap-2">
+                  {([
+                    ['shipLengthCm', 'Length', shipLengthCm, setShipLengthCm],
+                    ['shipBreadthCm', 'Breadth', shipBreadthCm, setShipBreadthCm],
+                    ['shipHeightCm', 'Height', shipHeightCm, setShipHeightCm],
+                  ] as const).map(([key, label, value, setValue]) => (
+                    <div key={key}>
+                      <label htmlFor={`parcel-${key}`} className="mb-1 block text-[12.5px] font-semibold text-[var(--text)]">{label}</label>
+                      <input
+                        id={`parcel-${key}`}
+                        type="number"
+                        min={1}
+                        max={200}
+                        step={0.5}
+                        inputMode="decimal"
+                        value={value}
+                        onChange={e => setValue(e.target.value)}
+                        onBlur={() => handleBlur(key)}
+                        className={`${getInputClass(key)} !px-3`}
+                      />
+                    </div>
+                  ))}
+                </div>
+                {(['shipLengthCm', 'shipBreadthCm', 'shipHeightCm'] as const)
+                  .filter(key => touched[key] && allErrors[key])
+                  .slice(0, 1)
+                  .map(key => (
+                    <p key={key} className="mt-1 text-xs font-semibold text-red-600">{allErrors[key]}</p>
+                  ))}
+              </FieldWithTooltip>
+
+              {parcelBilling && (
+                <div className={`rounded-lg border p-3 text-[12px] leading-relaxed ${parcelBilling.sizeDecides ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-[var(--line)] bg-[var(--panel-strong)] text-[var(--muted)]'}`}>
+                  Volumetric weight {parcelBilling.volumetricKg} kg (L × B × H ÷ {VOLUMETRIC_DIVISOR}). The courier bills one
+                  piece on <strong className="text-[var(--text)]">{parcelBilling.chargeableKg} kg</strong>, the higher of the two.
+                  {parcelBilling.sizeDecides && ' Here the size, not the weight, sets the courier price.'}
+                </div>
+              )}
+
+              {parcelBilling && parcelBilling.checkoutUnits > 1 && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-[12px] leading-relaxed text-amber-900">
+                  Above 1 kg: at checkout, each piece is charged the courier's base rate plus half of it for every
+                  extra 500 g — {parcelBilling.checkoutUnits} shipping units per piece.
+                </div>
+              )}
+            </div>
+          </SectionCard>
+
           {/* Saree Badges & Highlights */}
           <SectionCard title="Storefront Badges" icon={<Sparkles className="h-4 w-4" />}>
             <div className="space-y-3">
-              <label className="flex items-center justify-between gap-3 rounded-lg border border-[var(--line)] bg-[#F9FAFB] p-3 cursor-pointer transition-colors hover:border-[var(--burgundy-soft)]">
+              <label className="flex items-center justify-between gap-3 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] p-3 cursor-pointer transition-colors hover:border-[var(--burgundy-soft)]">
                 <div>
                   <span className="block text-[13px] font-bold text-[var(--text)]">Featured Saree</span>
                   <span className="block text-[11px] text-[var(--muted)]">Show in featured collections</span>
@@ -1001,7 +1270,7 @@ export default function ProductFormPage() {
                 </div>
               </label>
 
-              <label className="flex items-center justify-between gap-3 rounded-lg border border-[var(--line)] bg-[#F9FAFB] p-3 cursor-pointer transition-colors hover:border-[var(--burgundy-soft)]">
+              <label className="flex items-center justify-between gap-3 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] p-3 cursor-pointer transition-colors hover:border-[var(--burgundy-soft)]">
                 <div>
                   <span className="block text-[13px] font-bold text-[var(--text)]">New Arrival</span>
                   <span className="block text-[11px] text-[var(--muted)]">Displays "New" badge</span>
@@ -1020,7 +1289,7 @@ export default function ProductFormPage() {
                 </div>
               </label>
 
-              <label className="flex items-center justify-between gap-3 rounded-lg border border-[var(--line)] bg-[#F9FAFB] p-3 cursor-pointer transition-colors hover:border-[var(--burgundy-soft)]">
+              <label className="flex items-center justify-between gap-3 rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] p-3 cursor-pointer transition-colors hover:border-[var(--burgundy-soft)]">
                 <div>
                   <span className="block text-[13px] font-bold text-[var(--text)]">Best Seller</span>
                   <span className="block text-[11px] text-[var(--muted)]">Displays "Best Seller" badge</span>
@@ -1038,6 +1307,70 @@ export default function ProductFormPage() {
                   <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${isBestSeller ? 'translate-x-6' : 'translate-x-1'}`} />
                 </div>
               </label>
+
+              <label className="flex items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3 cursor-pointer transition-colors hover:border-amber-400">
+                <div>
+                  <span className="block text-[13px] font-bold text-[var(--text)]">Pre-Booking</span>
+                  <span className="block text-[11px] text-[var(--muted)]">Lists on the Pre-Booking page; customers can reserve even when stock is 0</span>
+                </div>
+                <div className="relative inline-flex h-6 w-11 items-center rounded-full transition-colors" style={{ backgroundColor: isPrebooking ? '#B45309' : 'var(--line)' }}>
+                  <input
+                    type="checkbox"
+                    checked={isPrebooking}
+                    onChange={e => setIsPrebooking(e.target.checked)}
+                    className="peer sr-only"
+                  />
+                  <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${isPrebooking ? 'translate-x-6' : 'translate-x-1'}`} />
+                </div>
+              </label>
+
+              {isPrebooking && (
+                <div className="space-y-3 rounded-lg border border-amber-200 bg-white p-3">
+                  <div>
+                    <label className="mb-1 block text-[12.5px] font-semibold text-[var(--text)]">Dispatch in (days)</label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        min={1}
+                        max={365}
+                        step={1}
+                        inputMode="numeric"
+                        value={prebookingDispatchDays}
+                        onChange={e => setPrebookingDispatchDays(e.target.value.replace(/[^0-9]/g, ''))}
+                        placeholder="e.g. 15"
+                        className="admin-input w-full rounded border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-sm"
+                      />
+                      <span className="shrink-0 text-xs font-semibold text-[var(--muted)]">days</span>
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {[7, 10, 15, 21, 30, 45, 60].map(d => (
+                        <button
+                          key={d}
+                          type="button"
+                          onClick={() => setPrebookingDispatchDays(String(d))}
+                          className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-colors ${prebookingDispatchDays === String(d) ? 'border-amber-600 bg-amber-600 text-white' : 'border-[var(--line)] bg-[var(--panel-strong)] text-[var(--text)] hover:border-amber-400'}`}
+                        >
+                          {d}d
+                        </button>
+                      ))}
+                    </div>
+                    <p className="mt-1 text-[11px] text-[var(--muted)]">
+                      Shown to customers as "Dispatch within {prebookingDispatchDays && Number(prebookingDispatchDays) > 0 ? prebookingDispatchDays : 'N'} days" and counted from the order date in the confirmation email. Update it any time as weaving progresses.
+                    </p>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[12.5px] font-semibold text-[var(--text)]">Note to customers (optional)</label>
+                    <input
+                      type="text"
+                      maxLength={255}
+                      value={prebookingNote}
+                      onChange={e => setPrebookingNote(e.target.value)}
+                      placeholder="e.g. Limited to 20 pieces · Weaving in progress"
+                      className="admin-input w-full rounded border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-sm"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           </SectionCard>
 

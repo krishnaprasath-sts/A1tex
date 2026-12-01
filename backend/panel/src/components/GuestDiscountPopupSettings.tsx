@@ -155,7 +155,7 @@ export default function GuestDiscountPopupSettings() {
           <button
             type="submit"
             disabled={saveGuestPopup.isPending}
-            className="inline-flex items-center gap-2 rounded bg-[var(--burgundy)] px-5 py-2 text-sm font-medium text-white transition hover:bg-[var(--burgundy-dark)] disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-full bg-[var(--burgundy)] px-5 py-2 text-sm font-medium text-white transition hover:bg-[var(--burgundy-dark)] disabled:opacity-50"
           >
             {saveGuestPopup.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
             Save

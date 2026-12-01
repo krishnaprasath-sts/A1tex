@@ -2,8 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   CheckCircle,
   CheckSquare,
-  ChevronLeft,
-  ChevronRight,
   ImageIcon,
   Loader2,
   Mail,
@@ -15,6 +13,7 @@ import {
   X,
 } from 'lucide-react'
 import { apiFetch, listCampaignCustomers, resolveImageUrl, uploadImage } from '../services/api'
+import Pagination, { PageSizeBar, PageSizeSelect, usePageSize } from '../components/Pagination'
 
 /* ─── Types ──────────────────────────────────────────────── */
 
@@ -72,8 +71,7 @@ export default function EmailCampaignsPage() {
   // Sent campaigns pagination
   const [campaignPage, setCampaignPage] = useState(1)
   const [campaignsTotal, setCampaignsTotal] = useState(0)
-  const [totalPages, setTotalPages] = useState(0)
-  const CAMPAIGNS_PER_PAGE = 10
+  const [campaignPageSize, setCampaignPageSize] = usePageSize('email-campaigns')
 
   // Preview modal / Confirmation dialog
   const [showPreview, setShowPreview] = useState(false)
@@ -87,7 +85,7 @@ export default function EmailCampaignsPage() {
   const [customersLoading, setCustomersLoading] = useState(false)
   const [customerPage, setCustomerPage] = useState(1)
   const [customersTotal, setCustomersTotal] = useState(0)
-  const [customersTotalPages, setCustomersTotalPages] = useState(0)
+  const [customerPageSize, setCustomerPageSize] = usePageSize('email-campaign-customers')
   const customerSearchTimer = useRef<ReturnType<typeof setTimeout>>()
 
   // Toast
@@ -98,13 +96,12 @@ export default function EmailCampaignsPage() {
     setTimeout(() => setToast(null), 5000)
   }
 
-  const fetchCampaigns = useCallback(async (page: number) => {
+  const fetchCampaigns = useCallback(async (page: number, perPage: number) => {
     setLoading(true)
     try {
-      const data = await apiFetch<CampaignListResponse>(`/admin/email-campaigns?page=${page}&perPage=${CAMPAIGNS_PER_PAGE}`)
+      const data = await apiFetch<CampaignListResponse>(`/admin/email-campaigns?page=${page}&perPage=${perPage}`)
       setCampaigns(data.campaigns || [])
       setCampaignsTotal(data.total || 0)
-      setTotalPages(data.totalPages || 0)
     } catch {
       showToast('error', 'Failed to load campaigns')
     } finally {
@@ -113,16 +110,15 @@ export default function EmailCampaignsPage() {
   }, [])
 
   useEffect(() => {
-    fetchCampaigns(campaignPage)
-  }, [fetchCampaigns, campaignPage])
+    fetchCampaigns(campaignPage, campaignPageSize)
+  }, [fetchCampaigns, campaignPage, campaignPageSize])
 
-  const fetchCustomers = useCallback(async (page: number, search: string) => {
+  const fetchCustomers = useCallback(async (page: number, search: string, perPage: number) => {
     setCustomersLoading(true)
     try {
-      const data = await listCampaignCustomers(page, 50, search || undefined)
+      const data = await listCampaignCustomers(page, perPage, search || undefined)
       setCustomers(data.customers || [])
       setCustomersTotal(data.total || 0)
-      setCustomersTotalPages(data.totalPages || 0)
     } catch {
       showToast('error', 'Failed to load customers')
     } finally {
@@ -132,16 +128,16 @@ export default function EmailCampaignsPage() {
 
   useEffect(() => {
     if (recipientType === 'selected') {
-      fetchCustomers(customerPage, customerSearch)
+      fetchCustomers(customerPage, customerSearch, customerPageSize)
     }
-  }, [recipientType, customerPage, customerSearch, fetchCustomers])
+  }, [recipientType, customerPage, customerSearch, customerPageSize, fetchCustomers])
 
   const handleCustomerSearch = (value: string) => {
     setCustomerSearch(value)
     setCustomerPage(1)
     clearTimeout(customerSearchTimer.current)
     customerSearchTimer.current = setTimeout(() => {
-      fetchCustomers(1, value)
+      fetchCustomers(1, value, customerPageSize)
     }, 300)
   }
 
@@ -221,7 +217,7 @@ export default function EmailCampaignsPage() {
       })
       resetForm()
       setCampaignPage(1)
-      fetchCampaigns(1)
+      fetchCampaigns(1, campaignPageSize)
       showToast('success', 'Campaign sent successfully!')
     } catch (err) {
       showToast('error', err instanceof Error ? err.message : 'Failed to send campaign')
@@ -245,10 +241,10 @@ export default function EmailCampaignsPage() {
 
       {/* ── Page Header ───────────────────────────────────── */}
       <section className="admin-card overflow-hidden rounded-lg p-6 md:p-8">
-        <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-[var(--burgundy)]">
+        <p className="text-[12.5px] text-[var(--muted)]">
           Marketing
         </p>
-        <h1 className="mt-3 font-display text-3xl font-semibold text-[var(--gold)] sm:text-4xl">
+        <h1 className="text-[22px] font-bold tracking-[-0.02em] text-[var(--text)]">
           Email Campaigns
         </h1>
         <p className="mt-2.5 max-w-xl text-[16px] leading-relaxed text-[var(--muted)]">
@@ -258,13 +254,13 @@ export default function EmailCampaignsPage() {
 
       {/* ── Compose Section ───────────────────────────────── */}
       <section>
-        <h2 className="mb-4 text-[14px] font-bold uppercase tracking-[0.2em] text-[var(--muted)]">
+        <h2 className="mb-4 text-[12.5px] font-semibold text-[var(--muted)]">
           New Campaign
         </h2>
         <div className="admin-card rounded-lg p-6 space-y-5">
           {/* Subject */}
           <div>
-            <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
+            <label className="mb-1.5 block text-[12.5px] font-semibold text-[var(--text)]">
               Subject Line
             </label>
             <input
@@ -278,7 +274,7 @@ export default function EmailCampaignsPage() {
 
           {/* Content */}
           <div>
-            <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
+            <label className="mb-1.5 block text-[12.5px] font-semibold text-[var(--text)]">
               Email Content <span className="text-red-500">*</span>
             </label>
             <textarea
@@ -292,7 +288,7 @@ export default function EmailCampaignsPage() {
 
           {/* Image Upload */}
           <div>
-            <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
+            <label className="mb-1.5 block text-[12.5px] font-semibold text-[var(--text)]">
               Banner Image <span className="font-normal normal-case text-[var(--muted)]">(optional)</span>
             </label>
             {imageUrl && !uploading ? (
@@ -323,7 +319,7 @@ export default function EmailCampaignsPage() {
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={uploading}
-                  className="flex items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-4 py-2.5 text-sm font-semibold text-[var(--text)] transition-colors hover:bg-[var(--panel-strong)] disabled:opacity-50"
+                  className="flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--bg)] px-4 py-2.5 text-sm font-semibold text-[var(--text)] transition-colors hover:bg-[var(--panel-strong)] disabled:opacity-50"
                 >
                   {uploading ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -338,7 +334,7 @@ export default function EmailCampaignsPage() {
 
           {/* Customer Selection */}
           <div>
-            <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
+            <label className="mb-1.5 block text-[12.5px] font-semibold text-[var(--text)]">
               Recipients
             </label>
             <div className="flex gap-4">
@@ -381,6 +377,7 @@ export default function EmailCampaignsPage() {
                       {selectedCustomerIds.size} selected
                     </span>
                   )}
+                  <PageSizeSelect compact pageSize={customerPageSize} onPageSizeChange={setCustomerPageSize} onPageChange={setCustomerPage} />
                 </div>
 
                 {/* Customer list */}
@@ -411,7 +408,7 @@ export default function EmailCampaignsPage() {
                             <Square className="h-4 w-4 text-[var(--muted)]" />
                           )}
                         </button>
-                        <span className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
+                        <span className="text-[12.5px] font-semibold text-[var(--muted)]">
                           {customers.every(c => selectedCustomerIds.has(c.id)) ? 'Deselect all' : 'Select all'} ({customersTotal})
                         </span>
                       </label>
@@ -442,30 +439,8 @@ export default function EmailCampaignsPage() {
                 </div>
 
                 {/* Pagination */}
-                {customersTotalPages > 1 && (
-                  <div className="flex items-center justify-between border-t border-[var(--line)] px-3 py-2">
-                    <span className="text-[11px] text-[var(--muted)]">
-                      Page {customerPage} of {customersTotalPages}
-                    </span>
-                    <div className="flex gap-1">
-                      <button
-                        type="button"
-                        disabled={customerPage <= 1}
-                        onClick={() => setCustomerPage(p => Math.max(1, p - 1))}
-                        className="rounded border border-[var(--line)] px-2 py-1 text-[11px] text-[var(--muted)] hover:bg-[var(--panel-strong)] disabled:opacity-40"
-                      >
-                        <ChevronLeft className="h-3 w-3" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={customerPage >= customersTotalPages}
-                        onClick={() => setCustomerPage(p => Math.min(customersTotalPages, p + 1))}
-                        className="rounded border border-[var(--line)] px-2 py-1 text-[11px] text-[var(--muted)] hover:bg-[var(--panel-strong)] disabled:opacity-40"
-                      >
-                        <ChevronRight className="h-3 w-3" />
-                      </button>
-                    </div>
-                  </div>
+                {customersTotal > 0 && (
+                  <Pagination compact page={customerPage} pageSize={customerPageSize} total={customersTotal} onPageChange={setCustomerPage} />
                 )}
               </div>
             )}
@@ -485,7 +460,7 @@ export default function EmailCampaignsPage() {
                 type="button"
                 disabled={!canSend}
                 onClick={() => setShowPreview(true)}
-                className="flex items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-4 py-2 text-sm font-bold text-[var(--text)] transition-colors hover:bg-[var(--panel-strong)] disabled:opacity-50"
+                className="flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--panel)] px-4 py-2 text-sm font-semibold text-[var(--text)] transition-colors hover:bg-[var(--panel-strong)] disabled:opacity-50"
               >
                 Preview
               </button>
@@ -493,7 +468,7 @@ export default function EmailCampaignsPage() {
                 type="button"
                 disabled={!canSend || sending}
                 onClick={() => setShowConfirm(true)}
-                className="flex items-center gap-2 rounded-lg bg-[var(--burgundy)] px-5 py-2 text-sm font-bold text-white transition-colors hover:bg-[var(--burgundy-dark)] disabled:opacity-50"
+                className="flex items-center gap-2 rounded-full bg-[var(--burgundy)] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[var(--burgundy-dark)] disabled:opacity-50"
               >
                 {sending ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -510,7 +485,7 @@ export default function EmailCampaignsPage() {
       {/* Confirm Dialog */}
       {showConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-          <div className="mx-4 w-full max-w-md rounded-lg border border-[var(--line)] bg-[var(--panel)] p-6 shadow-2xl">
+          <div className="mx-4 w-full max-w-md rounded-[18px] border border-[var(--line)] bg-[var(--panel)] p-6 shadow-2xl">
             <h3 className="text-lg font-bold text-[var(--burgundy)]">Send Campaign</h3>
             <p className="mt-2 text-sm text-[var(--muted)]">
               Send "<strong>{subject}</strong>" to{' '}
@@ -523,7 +498,7 @@ export default function EmailCampaignsPage() {
                 type="button"
                 onClick={() => setShowConfirm(false)}
                 disabled={sending}
-                className="rounded border border-[var(--line)] px-4 py-2 text-sm font-bold text-[var(--burgundy)] transition-colors hover:bg-[var(--gold-soft)] disabled:opacity-50"
+                className="rounded-full border border-[var(--line)] px-4 py-2 text-sm font-semibold text-[var(--burgundy)] transition-colors hover:bg-[var(--gold-soft)] disabled:opacity-50"
               >
                 Cancel
               </button>
@@ -531,7 +506,7 @@ export default function EmailCampaignsPage() {
                 type="button"
                 onClick={handleSend}
                 disabled={sending}
-                className="flex items-center gap-2 rounded bg-[var(--burgundy)] px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-[var(--burgundy-dark)] disabled:opacity-50"
+                className="flex items-center gap-2 rounded-full bg-[var(--burgundy)] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[var(--burgundy-dark)] disabled:opacity-50"
               >
                 {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                 {sending ? 'Sending...' : 'Send'}
@@ -604,7 +579,7 @@ export default function EmailCampaignsPage() {
               <button
                 type="button"
                 onClick={() => { setShowPreview(false); setShowConfirm(true) }}
-                className="flex items-center gap-2 rounded-lg bg-[var(--burgundy)] px-5 py-2 text-sm font-bold text-white transition-colors hover:bg-[var(--burgundy-dark)]"
+                className="flex items-center gap-2 rounded-full bg-[var(--burgundy)] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[var(--burgundy-dark)]"
               >
                 <Send className="h-4 w-4" />
                 Send
@@ -612,7 +587,7 @@ export default function EmailCampaignsPage() {
               <button
                 type="button"
                 onClick={() => setShowPreview(false)}
-                className="rounded border border-[var(--line)] px-4 py-2 text-sm font-bold text-[var(--burgundy)] transition-colors hover:bg-[var(--gold-soft)]"
+                className="rounded-full border border-[var(--line)] px-4 py-2 text-sm font-semibold text-[var(--burgundy)] transition-colors hover:bg-[var(--gold-soft)]"
               >
                 Close
               </button>
@@ -624,12 +599,13 @@ export default function EmailCampaignsPage() {
       {/* ── Sent Campaigns ────────────────────────────────── */}
       <section>
         <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-[14px] font-bold uppercase tracking-[0.2em] text-[var(--muted)]">
+          <h2 className="text-[12.5px] font-semibold text-[var(--muted)]">
             Sent Campaigns ({campaignsTotal})
           </h2>
         </div>
 
         <div className="admin-card overflow-hidden rounded-lg">
+          <PageSizeBar pageSize={campaignPageSize} onPageSizeChange={setCampaignPageSize} onPageChange={setCampaignPage} />
           {loading ? (
             <div className="flex items-center justify-center py-16">
               <Loader2 className="h-6 w-6 animate-spin text-[var(--gold)]" />
@@ -697,30 +673,8 @@ export default function EmailCampaignsPage() {
                 </table>
               </div>
 
-              {totalPages > 1 && (
-                <div className="flex items-center justify-between border-t border-[var(--line)] px-5 py-3">
-                  <span className="text-[12px] text-[var(--muted)]">
-                    Page {campaignPage} of {totalPages}
-                  </span>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      disabled={campaignPage <= 1}
-                      onClick={() => setCampaignPage(p => Math.max(1, p - 1))}
-                      className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-[12px] font-semibold text-[var(--muted)] transition-colors hover:bg-[var(--panel-strong)] disabled:opacity-40"
-                    >
-                      <ChevronLeft className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={campaignPage >= totalPages}
-                      onClick={() => setCampaignPage(p => Math.min(totalPages, p + 1))}
-                      className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-[12px] font-semibold text-[var(--muted)] transition-colors hover:bg-[var(--panel-strong)] disabled:opacity-40"
-                    >
-                      <ChevronRight className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
+              {campaignsTotal > 0 && (
+                <Pagination page={campaignPage} pageSize={campaignPageSize} total={campaignsTotal} onPageChange={setCampaignPage} />
               )}
             </>
           )}

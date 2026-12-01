@@ -42,7 +42,7 @@ function PreviewCardComponent({ name, imageUrl, tag, price, status, section, act
       {/* Info area */}
       <div className="space-y-1.5 border-t border-[var(--line)] p-3">
         {section && (
-          <p className="text-[9px] font-bold uppercase tracking-wider text-[var(--muted)]">{section}</p>
+          <p className="text-[11px] font-semibold text-[var(--muted)]">{section}</p>
         )}
         <p className="text-sm font-bold text-[var(--text)] leading-tight">{name || 'Product Name'}</p>
         {price && (
@@ -54,7 +54,7 @@ function PreviewCardComponent({ name, imageUrl, tag, price, status, section, act
               isActive ? 'bg-green-500' : 'bg-red-400'
             }`}
           />
-          <span className="text-[9px] font-bold uppercase tracking-wider text-[var(--muted)]">
+          <span className="text-[11px] font-semibold text-[var(--muted)]">
             {isActive ? 'Active' : 'Inactive'}
           </span>
         </div>

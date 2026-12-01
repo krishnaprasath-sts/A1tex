@@ -3,8 +3,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertTriangle,
   Check,
-  ChevronLeft,
-  ChevronRight,
   Edit2,
   Filter,
   Loader2,
@@ -24,10 +22,12 @@ import {
   updateShippingRate,
   deleteShippingRate,
   resetShippingRatesDefaults,
+  getShiprocketStatus,
+  type ShippingMode,
   type ShippingRateItem,
 } from '../services/api'
+import Pagination, { PageSizeSelect, usePageSize } from '../components/Pagination'
 
-const ITEMS_PER_PAGE = 20
 
 const COURIER_OPTIONS = [
   'ST Courier',
@@ -36,9 +36,13 @@ const COURIER_OPTIONS = [
   'India Post',
 ]
 
+const rateLabelClass = 'mb-1.5 block whitespace-nowrap text-[12.5px] font-semibold text-[var(--text)]'
+const rateInputClass = 'admin-input h-[42px] w-full'
+
 export default function ShippingZonesPage() {
   const queryClient = useQueryClient()
   const [currentPage, setCurrentPage] = useState(1)
+  const [pageSize, setPageSize] = usePageSize('shipping-rates')
   const [search, setSearch] = useState('')
   const [searchInput, setSearchInput] = useState('')
   const [selectedCourier, setSelectedCourier] = useState('')
@@ -85,6 +89,8 @@ export default function ShippingZonesPage() {
       const body = {
         key: 'shipping_config',
         value: {
+          // Keep the shipping method, which is stored under the same key.
+          ...shippingValue,
           freeShippingEnabled,
           freeShippingThreshold: freeShippingEnabled ? threshold : 0,
         },
@@ -101,10 +107,42 @@ export default function ShippingZonesPage() {
     },
   })
 
+  // ─── Shipping method: manual rate table or Shiprocket ───────────────────
+  const savedMode: ShippingMode = shippingValue.mode === 'shiprocket' ? 'shiprocket' : 'manual'
+  const [pickedMode, setPickedMode] = useState<ShippingMode | null>(null)
+  const mode = pickedMode ?? savedMode
+
+  const { data: shiprocket, isLoading: shiprocketLoading } = useQuery({
+    queryKey: ['shiprocket-status'],
+    queryFn: getShiprocketStatus,
+    staleTime: 60_000,
+  })
+  const shiprocketReady = Boolean(shiprocket?.connected)
+
+  const saveMode = useMutation({
+    mutationFn: async (next: ShippingMode) => {
+      const body = { key: 'shipping_config', value: { ...shippingValue, mode: next } }
+      if (existingShipping?.id) {
+        return apiFetch(`/admin/settings/${existingShipping.id}`, { method: 'PUT', body: JSON.stringify(body) })
+      }
+      return apiFetch('/admin/settings', { method: 'POST', body: JSON.stringify(body) })
+    },
+    onSuccess: (_data, next) => {
+      setPickedMode(null)
+      queryClient.invalidateQueries({ queryKey: ['resource', 'settings'] })
+      queryClient.invalidateQueries({ queryKey: ['shiprocket-status'] })
+      queryClient.invalidateQueries({ queryKey: ['shiprocket'] })
+      setSuccessMsg(next === 'shiprocket'
+        ? 'Shipping method saved: checkout now charges Shiprocket rates.'
+        : 'Shipping method saved: checkout now charges the state-wise rates.')
+      setTimeout(() => setSuccessMsg(''), 5000)
+    },
+  })
+
   const { data, isLoading, isFetching, refetch } = useQuery({
-    queryKey: ['shipping-rates', currentPage, search, selectedCourier, selectedStateFilter],
+    queryKey: ['shipping-rates', currentPage, pageSize, search, selectedCourier, selectedStateFilter],
     queryFn: () =>
-      listShippingRates(currentPage, ITEMS_PER_PAGE, {
+      listShippingRates(currentPage, pageSize, {
         search,
         courier: selectedCourier || undefined,
         state: selectedStateFilter || undefined,
@@ -113,7 +151,6 @@ export default function ShippingZonesPage() {
 
   const items = data?.items || []
   const totalItems = data?.total ?? items.length
-  const totalPages = data?.totalPages ?? Math.max(1, Math.ceil(totalItems / ITEMS_PER_PAGE))
   const availableStates = data?.availableStates || []
 
   // Create mutation
@@ -209,14 +246,14 @@ export default function ShippingZonesPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <section className="admin-card rounded-lg p-6">
+      <section>
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-[var(--burgundy)]">
+            <p className="text-[12.5px] text-[var(--muted)]">
               Logistics & Delivery
             </p>
-            <h1 className="mt-2 flex items-center gap-3 font-display text-3xl font-semibold text-[var(--gold)] md:text-4xl">
-              <Truck className="h-7 w-7 md:h-8 md:w-8" />
+            <h1 className="flex items-center gap-2.5 text-[22px] font-bold tracking-[-0.02em] text-[var(--text)]">
+              <Truck className="h-6 w-6 text-[var(--burgundy)]" />
               Shipping Zones & Rates
             </h1>
             <p className="mt-1 text-sm text-[var(--muted)]">
@@ -227,7 +264,7 @@ export default function ShippingZonesPage() {
             <button
               type="button"
               onClick={() => setConfirmReset(true)}
-              className="inline-flex items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3.5 py-2 text-xs font-bold text-[var(--muted)] transition hover:text-[var(--text)] hover:bg-[var(--line)] cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--bg)] px-3.5 py-2 text-xs font-semibold text-[var(--muted)] transition hover:text-[var(--text)] hover:bg-[var(--line)] cursor-pointer"
               title="Reset rates to standard defaults"
             >
               <RotateCcw className="h-3.5 w-3.5" />
@@ -236,7 +273,7 @@ export default function ShippingZonesPage() {
             <button
               type="button"
               onClick={() => refetch()}
-              className="inline-flex items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3.5 py-2 text-xs font-bold text-[var(--muted)] transition hover:text-[var(--text)] hover:bg-[var(--line)] cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--bg)] px-3.5 py-2 text-xs font-semibold text-[var(--muted)] transition hover:text-[var(--text)] hover:bg-[var(--line)] cursor-pointer"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? 'animate-spin' : ''}`} />
               Refresh
@@ -252,6 +289,127 @@ export default function ShippingZonesPage() {
             {successMsg}
           </div>
         ) : null}
+      </section>
+
+      {/* Shipping method: who prices checkout shipping and how orders are booked */}
+      <section className="admin-card rounded-lg p-5">
+        <div className="mb-4">
+          <h2 className="text-[15px] font-bold text-[var(--text)]">Shipping method</h2>
+          <p className="mt-1 text-xs text-[var(--muted)]">
+            Decides what customers pay for shipping at checkout and how you ship their orders.
+          </p>
+        </div>
+
+        <div role="radiogroup" aria-label="Shipping method" className="grid gap-3 md:grid-cols-2">
+          {([
+            {
+              key: 'manual' as const,
+              title: 'Manual',
+              lines: [
+                'Customers pay the state-wise rates in the table below.',
+                'You enter the courier and tracking number yourself.',
+              ],
+            },
+            {
+              key: 'shiprocket' as const,
+              title: 'Shiprocket',
+              lines: [
+                'Customers pay Shiprocket’s live rate for their pincode and the products’ weight.',
+                'You book the courier, pickup and label from the order page.',
+              ],
+            },
+          ]).map(option => {
+            const active = mode === option.key
+            const blocked = option.key === 'shiprocket' && !shiprocketReady
+            return (
+              <button
+                key={option.key}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                disabled={blocked || saveMode.isPending}
+                onClick={() => setPickedMode(option.key === savedMode ? null : option.key)}
+                className={`flex items-start gap-3 rounded-lg border p-4 text-left transition-colors ${
+                  active
+                    ? 'border-[var(--burgundy)] bg-[var(--burgundy-soft)]'
+                    : 'border-[var(--line)] bg-[var(--panel)] hover:border-[var(--burgundy)]'
+                } ${blocked ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 ${active ? 'border-[var(--burgundy)]' : 'border-[var(--line)]'}`}
+                >
+                  {active && <span className="h-2 w-2 rounded-full bg-[var(--burgundy)]" />}
+                </span>
+                <span className="min-w-0">
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-bold text-[var(--text)]">{option.title}</span>
+                    {savedMode === option.key && (
+                      <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-800">In use</span>
+                    )}
+                  </span>
+                  {option.lines.map(line => (
+                    <span key={line} className="mt-1 block text-xs leading-relaxed text-[var(--muted)]">{line}</span>
+                  ))}
+                  {option.key === 'shiprocket' && (
+                    <span className="mt-2 block text-xs font-semibold">
+                      {shiprocketLoading ? (
+                        <span className="inline-flex items-center gap-1.5 text-[var(--muted)]"><Loader2 className="h-3 w-3 animate-spin" /> Checking connection…</span>
+                      ) : shiprocketReady ? (
+                        <span className="text-emerald-700">
+                          Connected · pickup from {shiprocket?.pickupLocation} ({shiprocket?.pickupPincode})
+                          {shiprocket?.walletBalance != null && ` · wallet ₹${shiprocket.walletBalance.toLocaleString('en-IN')}`}
+                          {shiprocket?.warning && <span className="mt-1 block text-amber-800">{shiprocket.warning}</span>}
+                        </span>
+                      ) : (
+                        <span className="text-amber-800">
+                          {shiprocket?.configured
+                            ? `Not connected: ${shiprocket.error || 'Shiprocket could not be reached.'}`
+                            : 'Not connected: add SHIPROCKET_EMAIL and SHIPROCKET_PASSWORD on the API server.'}
+                        </span>
+                      )}
+                    </span>
+                  )}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+
+        {mode === 'shiprocket' && (
+          <p className="mt-3 text-xs text-[var(--muted)]">
+            The rate table below stays as the backup: it is used when Shiprocket has no courier for a pincode or cannot be reached.
+            Each product’s weight and packed size (Products → edit → Shipping Parcel) decide the Shiprocket price.
+          </p>
+        )}
+
+        {pickedMode && pickedMode !== savedMode && (
+          <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-[var(--line)] pt-3">
+            <button
+              type="button"
+              onClick={() => saveMode.mutate(pickedMode)}
+              disabled={saveMode.isPending}
+              className="inline-flex h-[38px] cursor-pointer items-center gap-2 rounded-full bg-[var(--burgundy)] px-5 text-xs font-semibold uppercase tracking-[0.1em] text-white transition hover:opacity-90 disabled:opacity-50"
+            >
+              {saveMode.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              Switch to {pickedMode === 'shiprocket' ? 'Shiprocket' : 'Manual'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setPickedMode(null)}
+              disabled={saveMode.isPending}
+              className="cursor-pointer text-xs font-bold text-[var(--muted)] hover:text-[var(--text)]"
+            >
+              Keep {savedMode === 'shiprocket' ? 'Shiprocket' : 'Manual'}
+            </button>
+            <span className="text-xs text-[var(--muted)]">This changes what customers are charged at checkout straight away.</span>
+          </div>
+        )}
+        {saveMode.isError && (
+          <p className="mt-3 text-xs font-semibold text-red-600">
+            The shipping method was not saved: {saveMode.error instanceof Error ? saveMode.error.message : 'please try again.'}
+          </p>
+        )}
       </section>
 
       {/* Free Delivery Threshold Settings Card */}
@@ -293,8 +451,10 @@ export default function ShippingZonesPage() {
                   step="1"
                   value={freeShippingThreshold}
                   onChange={e => setFreeShippingThreshold(e.target.value)}
-                  placeholder="0 for all orders"
-                  className="admin-input w-28 rounded border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1.5 text-xs font-semibold"
+                  placeholder="0 = all orders"
+                  aria-label="Minimum order amount for free shipping"
+                  className="admin-input h-[38px] font-semibold"
+                  style={{ width: '9.5rem' }}
                 />
               </div>
             )}
@@ -303,7 +463,7 @@ export default function ShippingZonesPage() {
               type="button"
               onClick={() => saveShipping.mutate()}
               disabled={saveShipping.isPending}
-              className="rounded bg-[var(--burgundy)] px-4 py-1.5 text-xs font-bold text-white transition hover:opacity-90 disabled:opacity-50 cursor-pointer"
+              className="rounded-full bg-[var(--burgundy)] px-4 py-1.5 text-xs font-semibold text-white transition hover:opacity-90 disabled:opacity-50 cursor-pointer"
             >
               {saveShipping.isPending ? 'Saving...' : 'Save'}
             </button>
@@ -324,15 +484,15 @@ export default function ShippingZonesPage() {
           </div>
         ) : null}
 
-        <form onSubmit={handleCreate} className="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+        {/* Labels stay on one line and every control is 42px tall, so the row lines up at any width. */}
+        <form onSubmit={handleCreate} className="grid grid-cols-1 items-end gap-4 sm:grid-cols-2 xl:grid-cols-[1.2fr_1.2fr_1fr_1fr_auto]">
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-[var(--muted)] mb-1">
-              Courier Service *
-            </label>
+            <label htmlFor="rate-courier" className={rateLabelClass}>Courier *</label>
             <select
+              id="rate-courier"
               value={courierService}
               onChange={e => setCourierService(e.target.value)}
-              className="admin-input w-full rounded border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm"
+              className={rateInputClass}
               required
             >
               {COURIER_OPTIONS.map(c => (
@@ -344,13 +504,12 @@ export default function ShippingZonesPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-[var(--muted)] mb-1">
-              State / Union Territory *
-            </label>
+            <label htmlFor="rate-state" className={rateLabelClass}>State / UT *</label>
             <select
+              id="rate-state"
               value={state}
               onChange={e => setState(e.target.value)}
-              className="admin-input w-full rounded border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm"
+              className={rateInputClass}
               required
             >
               <option value="All India">All India (National Flat)</option>
@@ -363,46 +522,46 @@ export default function ShippingZonesPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-[var(--muted)] mb-1">
-              Shipping Amount (₹) *
-            </label>
+            <label htmlFor="rate-amount" className={rateLabelClass}>Charge (₹) *</label>
             <div className="relative">
-              <span className="absolute left-3 top-2 text-sm font-bold text-[var(--muted)]">₹</span>
+              <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-base font-bold text-[var(--muted)]">₹</span>
+              {/* Inline padding: the .admin-input rule would override a Tailwind padding class. */}
               <input
+                id="rate-amount"
                 type="number"
                 step="1"
                 min="0"
+                inputMode="numeric"
                 placeholder="40"
                 value={amount}
                 onChange={e => setAmount(e.target.value)}
-                className="admin-input w-full rounded border border-[var(--line)] bg-[var(--bg)] pl-7 pr-3 py-2 text-sm"
+                className={rateInputClass}
+                style={{ paddingLeft: '2rem' }}
                 required
               />
             </div>
           </div>
 
-          <div className="flex gap-2">
-            <div className="flex-1">
-              <label className="block text-xs font-bold uppercase tracking-wider text-[var(--muted)] mb-1">
-                Estimated Days
-              </label>
-              <input
-                type="text"
-                placeholder="e.g. 1-2 days"
-                value={estimatedDays}
-                onChange={e => setEstimatedDays(e.target.value)}
-                className="admin-input w-full rounded border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={createMut.isPending}
-              className="inline-flex items-center justify-center gap-1.5 rounded bg-[var(--burgundy)] px-5 py-2 text-sm font-bold text-white transition hover:opacity-90 disabled:opacity-50 cursor-pointer h-[38px]"
-            >
-              {createMut.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-              Save Rate
-            </button>
+          <div>
+            <label htmlFor="rate-days" className={rateLabelClass}>Delivery time</label>
+            <input
+              id="rate-days"
+              type="text"
+              placeholder="e.g. 2-4 business days"
+              value={estimatedDays}
+              onChange={e => setEstimatedDays(e.target.value)}
+              className={rateInputClass}
+            />
           </div>
+
+          <button
+            type="submit"
+            disabled={createMut.isPending}
+            className="inline-flex h-[42px] cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--burgundy)] px-5 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50 sm:col-span-2 xl:col-span-1"
+          >
+            {createMut.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+            Save Rate
+          </button>
         </form>
       </section>
 
@@ -414,7 +573,7 @@ export default function ShippingZonesPage() {
             <button
               type="button"
               onClick={() => { setSelectedCourier(''); setCurrentPage(1) }}
-              className={`rounded-md px-3 py-1.5 text-xs font-bold transition ${
+              className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
                 selectedCourier === ''
                   ? 'bg-[var(--burgundy)] text-white shadow-xs'
                   : 'text-[var(--muted)] hover:bg-[var(--line)] hover:text-[var(--text)]'
@@ -427,7 +586,7 @@ export default function ShippingZonesPage() {
                 key={c}
                 type="button"
                 onClick={() => { setSelectedCourier(c); setCurrentPage(1) }}
-                className={`rounded-md px-3 py-1.5 text-xs font-bold transition ${
+                className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
                   selectedCourier === c
                     ? 'bg-[var(--burgundy)] text-white shadow-xs'
                     : 'text-[var(--muted)] hover:bg-[var(--line)] hover:text-[var(--text)]'
@@ -451,7 +610,7 @@ export default function ShippingZonesPage() {
             <button
               type="button"
               onClick={handleSearch}
-              className="inline-flex items-center gap-1.5 rounded bg-[var(--gold)] px-3 py-1.5 text-xs font-bold text-white transition hover:opacity-90 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--burgundy)] px-3 py-1.5 text-xs font-semibold text-white transition hover:opacity-90 cursor-pointer"
             >
               <Search className="h-3.5 w-3.5" />
               Search
@@ -462,16 +621,9 @@ export default function ShippingZonesPage() {
 
       {/* Rates Table */}
       <section className="admin-card overflow-hidden rounded-lg">
-        {!isLoading && items.length > 0 ? (
+        {(isLoading || items.length > 0) ? (
           <div className="flex items-center justify-between border-b border-[var(--line)] px-5 py-3 bg-[var(--panel-strong)]">
-            <p className="text-xs font-semibold text-[var(--muted)]">
-              Showing{' '}
-              <span className="text-[var(--text)] font-bold">{Math.min((currentPage - 1) * ITEMS_PER_PAGE + 1, totalItems)}</span>
-              {' '}to{' '}
-              <span className="text-[var(--text)] font-bold">{Math.min(currentPage * ITEMS_PER_PAGE, totalItems)}</span>
-              {' '}of{' '}
-              <span className="text-[var(--text)] font-bold">{totalItems}</span> configured shipping rates
-            </p>
+            <PageSizeSelect pageSize={pageSize} onPageSizeChange={setPageSize} onPageChange={setCurrentPage} />
           </div>
         ) : null}
 
@@ -490,7 +642,7 @@ export default function ShippingZonesPage() {
             </thead>
             <tbody>
               {items.map((rate, idx) => {
-                const serialNo = (currentPage - 1) * ITEMS_PER_PAGE + idx + 1
+                const serialNo = (currentPage - 1) * pageSize + idx + 1
                 return (
                   <tr
                     key={rate.id}
@@ -565,30 +717,8 @@ export default function ShippingZonesPage() {
         </div>
 
         {/* Pagination */}
-        {!isLoading && totalPages > 1 ? (
-          <div className="flex items-center justify-between border-t border-[var(--line)] px-5 py-3 bg-[var(--panel-strong)]">
-            <p className="text-xs text-[var(--muted)]">
-              Page {currentPage} of {totalPages}
-            </p>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                disabled={currentPage === 1}
-                className="inline-flex items-center gap-1 rounded border border-[var(--line)] px-3 py-1 text-xs font-bold text-[var(--text)] transition hover:bg-[var(--line)] disabled:opacity-40"
-              >
-                <ChevronLeft className="h-3.5 w-3.5" /> Prev
-              </button>
-              <button
-                type="button"
-                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                disabled={currentPage === totalPages}
-                className="inline-flex items-center gap-1 rounded border border-[var(--line)] px-3 py-1 text-xs font-bold text-[var(--text)] transition hover:bg-[var(--line)] disabled:opacity-40"
-              >
-                Next <ChevronRight className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          </div>
+        {!isLoading && totalItems > 0 ? (
+          <Pagination page={currentPage} pageSize={pageSize} total={totalItems} onPageChange={setCurrentPage} />
         ) : null}
 
         {isLoading ? (
@@ -602,7 +732,7 @@ export default function ShippingZonesPage() {
       {/* Edit Rate Modal */}
       {editItem ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-          <div className="w-full max-w-md rounded-xl border border-[var(--line)] bg-[var(--panel)] p-6 shadow-2xl">
+          <div className="w-full max-w-md rounded-[18px] border border-[var(--line)] bg-[var(--panel)] p-6 shadow-2xl">
             <div className="flex items-center justify-between border-b border-[var(--line)] pb-3 mb-4">
               <h3 className="text-base font-bold text-[var(--burgundy)]">Edit Shipping Rate</h3>
               <button
@@ -626,7 +756,7 @@ export default function ShippingZonesPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-[var(--muted)] mb-1">
+                <label className="block text-[12.5px] font-semibold text-[var(--text)] mb-1">
                   Shipping Charge (₹) *
                 </label>
                 <input
@@ -640,7 +770,7 @@ export default function ShippingZonesPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-[var(--muted)] mb-1">
+                <label className="block text-[12.5px] font-semibold text-[var(--text)] mb-1">
                   Estimated Delivery Time
                 </label>
                 <input
@@ -675,7 +805,7 @@ export default function ShippingZonesPage() {
                 <button
                   type="submit"
                   disabled={updateMut.isPending}
-                  className="rounded bg-[var(--burgundy)] px-4 py-2 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50"
+                  className="rounded-full bg-[var(--burgundy)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
                 >
                   {updateMut.isPending ? 'Saving...' : 'Save Changes'}
                 </button>
@@ -688,7 +818,7 @@ export default function ShippingZonesPage() {
       {/* Delete Confirmation Modal */}
       {confirmDelete ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-          <div className="w-full max-w-sm rounded-xl border border-[var(--line)] bg-[var(--panel)] p-6 shadow-2xl">
+          <div className="w-full max-w-sm rounded-[18px] border border-[var(--line)] bg-[var(--panel)] p-6 shadow-2xl">
             <div className="flex items-start gap-3">
               <AlertTriangle className="h-5 w-5 text-red-600 shrink-0 mt-0.5" />
               <div>
@@ -710,7 +840,7 @@ export default function ShippingZonesPage() {
                 type="button"
                 onClick={() => deleteMut.mutate(confirmDelete.id)}
                 disabled={deleteMut.isPending}
-                className="rounded bg-red-600 px-4 py-1.5 text-xs font-bold text-white hover:bg-red-700 disabled:opacity-50"
+                className="rounded-full bg-red-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
               >
                 {deleteMut.isPending ? 'Deleting...' : 'Delete'}
               </button>
@@ -722,7 +852,7 @@ export default function ShippingZonesPage() {
       {/* Reset Confirmation Modal */}
       {confirmReset ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-          <div className="w-full max-w-sm rounded-xl border border-[var(--line)] bg-[var(--panel)] p-6 shadow-2xl">
+          <div className="w-full max-w-sm rounded-[18px] border border-[var(--line)] bg-[var(--panel)] p-6 shadow-2xl">
             <div className="flex items-start gap-3">
               <RotateCcw className="h-5 w-5 text-[var(--gold)] shrink-0 mt-0.5" />
               <div>
@@ -744,7 +874,7 @@ export default function ShippingZonesPage() {
                 type="button"
                 onClick={() => resetMut.mutate()}
                 disabled={resetMut.isPending}
-                className="rounded bg-[var(--burgundy)] px-4 py-1.5 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50"
+                className="rounded-full bg-[var(--burgundy)] px-4 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
               >
                 {resetMut.isPending ? 'Resetting...' : 'Yes, Reset Defaults'}
               </button>
