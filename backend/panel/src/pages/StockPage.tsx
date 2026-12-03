@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, ChevronRight as ChevronRightIcon, ClipboardList, Loader2, Minus, Plus, Save, Search, X } from 'lucide-react'
-import { adjustStock, batchUpdateStock, getStockList, resolveImageUrl } from '../services/api'
+import { adjustStock, batchUpdateStock, getStockList, thumbUrl } from '../services/api'
 import Pagination, { PageSizeBar, usePageSize } from '../components/Pagination'
 
 
@@ -355,7 +355,7 @@ export default function StockPage() {
                     )}
                     {(product.imageUrl || product.Product?.imageUrl) && (
                       <img
-                        src={resolveImageUrl(product.imageUrl || product.Product?.imageUrl)}
+                        src={thumbUrl(product.imageUrl || product.Product?.imageUrl)}
                         alt=""
                         className="h-10 w-8 rounded object-cover"
                       />
@@ -408,7 +408,7 @@ export default function StockPage() {
                                   <div className="flex items-center gap-2">
                                     {hasImage && (
                                       <img
-                                        src={resolveImageUrl(variant.images?.[0]?.imageUrl || variant.imageUrl)}
+                                        src={thumbUrl(variant.images?.[0]?.imageUrl || variant.imageUrl)}
                                         alt=""
                                         className="h-8 w-6 rounded object-cover"
                                       />

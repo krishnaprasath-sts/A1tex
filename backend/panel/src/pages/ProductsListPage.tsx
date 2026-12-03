@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, ChevronDown, ChevronRight as ChevronRightIcon, Edit3, FileUp, Layers, Loader2, Package, Plus, Search, Trash2, X } from 'lucide-react'
-import { deleteResource, downloadSampleImportUrl, importProducts, listResource, listVariants, resolveImageUrl } from '../services/api'
+import { deleteResource, downloadSampleImportUrl, importProducts, listResource, listVariants, thumbUrl } from '../services/api'
 import Pagination, { PageSizeSelect, usePageSize } from '../components/Pagination'
 import { DeleteConfirmDialog, itemLabel } from './ResourceShared'
 
@@ -309,7 +309,7 @@ export default function ProductsListPage() {
                         <td className="border border-[var(--line)] px-5 py-4">
                           {item.imageUrl ? (
                             <img
-                              src={resolveImageUrl(item.imageUrl)}
+                              src={thumbUrl(item.imageUrl)}
                               alt={item.name}
                               className="h-14 w-11 rounded border border-[var(--line)] object-cover"
                             />
@@ -426,7 +426,7 @@ export default function ProductsListPage() {
                                           <div className="flex items-center gap-2">
                                             {hasImage && (
                                               <img
-                                                src={resolveImageUrl(v.images?.[0]?.imageUrl || v.imageUrl)}
+                                                src={thumbUrl(v.images?.[0]?.imageUrl || v.imageUrl)}
                                                 alt=""
                                                 className="h-8 w-6 rounded object-cover"
                                               />

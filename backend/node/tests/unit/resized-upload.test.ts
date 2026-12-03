@@ -1,8 +1,31 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { RESIZE_WIDTHS, resizableFilename, snapWidth } from '../../src/middleware/resized-upload.js'
+import { RESIZE_WIDTHS, resizableFilename, shortReason, snapWidth } from '../../src/middleware/resized-upload.js'
 
 describe('Resized uploads', () => {
+  describe('shortReason', () => {
+    it('keeps the first line of an error only', () => {
+      const err = new Error('\nCould not load the "sharp" module using the linux-x64 runtime\nPossible solutions:\n- Add platform-specific dependencies')
+      assert.equal(shortReason(err), 'Could not load the "sharp" module using the linux-x64 runtime')
+    })
+
+    it('hides where the application is installed', () => {
+      const unix = shortReason(new Error("Cannot find module '/home/someone/api/node_modules/sharp/lib/index.js' imported from /home/someone/api/dist/server.js"))
+      assert.ok(!unix.includes('someone'), unix)
+      assert.ok(unix.startsWith("Cannot find module '<path>'"), unix)
+      const windows = shortReason(new Error('The specified module could not be found. D:\\Sites\\api\\node_modules\\sharp.node'))
+      assert.ok(!windows.includes('Sites'), windows)
+    })
+
+    it('is always safe to send as a response header', () => {
+      const reason = shortReason(new Error(`படம் ${'x'.repeat(500)}`))
+      assert.ok(reason.length <= 140)
+      assert.match(reason, /^[\x20-\x7e]+$/)
+      assert.equal(shortReason(undefined), 'unknown error')
+      assert.equal(shortReason(''), 'unknown error')
+    })
+  })
+
   describe('snapWidth', () => {
     it('serves the next size up, so an image is never shown blurry', () => {
       assert.equal(snapWidth(300), 320)

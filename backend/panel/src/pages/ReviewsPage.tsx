@@ -17,7 +17,7 @@ import {
 import { createReview, deleteReview, listResource, listReviews, moderateReview } from '../services/api'
 import Pagination, { PageSizeSelect, usePageSize } from '../components/Pagination'
 import { displayValue } from './ResourceShared'
-import { resolveImageUrl } from '../services/api'
+import { resolveImageUrl, thumbUrl } from '../services/api'
 
 
 const statusTabs = [
@@ -244,7 +244,7 @@ export default function ReviewsPage() {
                       <div className="flex items-center gap-3">
                         {product.imageUrl ? (
                           <img
-                            src={resolveImageUrl(product.imageUrl)}
+                            src={thumbUrl(product.imageUrl)}
                             alt=""
                             className="h-10 w-8 shrink-0 rounded object-cover"
                           />
@@ -278,7 +278,7 @@ export default function ReviewsPage() {
                       {item.images && item.images.length > 0 ? (
                         <div className="flex gap-1">
                           {item.images.map((img: any, imgIdx: number) => {
-                            const url = resolveImageUrl(img.imageUrl)
+                            const url = thumbUrl(img.imageUrl)
                             return (
                               <button
                                 key={img.id}

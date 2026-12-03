@@ -2,7 +2,7 @@ import { FormEvent, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, ArrowLeft, Edit3, FolderTree, Image as ImageIcon, ListTree, Loader2, Plus, Save, Trash2 } from 'lucide-react'
-import { createResource, deleteResource, getResource, listResource, resolveImageUrl, updateResource, uploadImage } from '../services/api'
+import { createResource, deleteResource, getResource, listResource, resolveImageUrl, thumbUrl, updateResource, uploadImage } from '../services/api'
 import Pagination, { PageSizeBar, usePageSize } from '../components/Pagination'
 import { validateImageFile } from './ResourceShared'
 import FieldWithTooltip from '../components/FieldWithTooltip'
@@ -212,7 +212,7 @@ export default function SubcategoriesPage() {
                         <td className="border border-[var(--line)] px-5 py-3.5">{item.name}</td>
                         <td className="border border-[var(--line)] px-5 py-3.5">
                           {item.imageUrl ? (
-                            <img src={resolveImageUrl(item.imageUrl)} alt="" className="h-10 w-8 rounded object-cover" />
+                            <img src={thumbUrl(item.imageUrl)} alt="" className="h-10 w-8 rounded object-cover" />
                           ) : (
                             <span className="text-xs text-[var(--muted)]">—</span>
                           )}

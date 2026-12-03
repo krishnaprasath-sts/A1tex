@@ -291,8 +291,9 @@ export default function ShippingZonesPage() {
         ) : null}
       </section>
 
-      {/* Shipping method: who prices checkout shipping and how orders are booked */}
-      <section className="admin-card rounded-lg p-5">
+      {/* Shipping method: who prices checkout shipping and how orders are booked.
+          Shown only while Shiprocket is set up on the API server; without it there is nothing to choose. */}
+      {shiprocket?.configured && <section className="admin-card rounded-lg p-5">
         <div className="mb-4">
           <h2 className="text-[15px] font-bold text-[var(--text)]">Shipping method</h2>
           <p className="mt-1 text-xs text-[var(--muted)]">
@@ -410,7 +411,7 @@ export default function ShippingZonesPage() {
             The shipping method was not saved: {saveMode.error instanceof Error ? saveMode.error.message : 'please try again.'}
           </p>
         )}
-      </section>
+      </section>}
 
       {/* Free Delivery Threshold Settings Card */}
       <section className="admin-card rounded-lg p-5 border border-[var(--line)]">

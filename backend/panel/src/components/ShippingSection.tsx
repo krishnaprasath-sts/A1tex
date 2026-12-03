@@ -21,6 +21,7 @@ type Props = {
  * Shiprocket, or enter the courier and tracking number by hand. It opens on the store's shipping
  * method (set on the Shipping page); the other tab stays available for the odd order that needs it,
  * until a Shiprocket shipment exists for the order: from then on Manual is locked until it is cancelled.
+ * While Shiprocket is switched off on the API server the card is just the manual form, with no tabs.
  */
 export default function ShippingSection({ orderId, orderStatus, canManage, manualTracking, children }: Props) {
   const [picked, setPicked] = useState<Mode | null>(null)
@@ -66,7 +67,11 @@ export default function ShippingSection({ orderId, orderStatus, canManage, manua
     { key: 'shiprocket', label: 'Shiprocket', Icon: Truck },
     { key: 'manual', label: 'Manual', Icon: Pencil },
   ]
-  const hint = disabledReason.shiprocket || disabledReason.manual
+  // With Shiprocket switched off on the API server there is only one way to ship, so the choice
+  // (and every mention of Shiprocket) is left out. An order that already has a Shiprocket shipment
+  // still shows it.
+  const showChoice = connected || hasOpenShipment
+  const hint = showChoice || isError ? disabledReason.shiprocket || disabledReason.manual : ''
 
   return (
     <section className="admin-card rounded-lg p-5">
@@ -80,7 +85,7 @@ export default function ShippingSection({ orderId, orderStatus, canManage, manua
           </p>
         </div>
 
-        <div role="tablist" aria-label="How to ship this order" className="inline-flex shrink-0 self-start rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] p-1 sm:self-auto">
+        {showChoice && <div role="tablist" aria-label="How to ship this order" className="inline-flex shrink-0 self-start rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] p-1 sm:self-auto">
           {options.map(({ key, label, Icon }) => {
             const active = mode === key
             const disabled = Boolean(disabledReason[key]) || isLoading
@@ -104,10 +109,10 @@ export default function ShippingSection({ orderId, orderStatus, canManage, manua
               </button>
             )
           })}
-        </div>
+        </div>}
       </div>
 
-      {hint && <p className="mb-4 text-xs text-[var(--muted)]">{hint}</p>}
+      {hint &&<p className="mb-4 text-xs text-[var(--muted)]">{hint}</p>}
       {!hint && summary && connected && mode !== summary.storeMode && (
         <p className="mb-4 text-xs text-[var(--muted)]">
           The store's shipping method is {summary.storeMode === 'shiprocket' ? 'Shiprocket' : 'Manual'}; this order is being shipped the other way.

@@ -24,6 +24,7 @@ import InvoiceManagementPage from '../pages/InvoiceManagementPage'
 import EmailCampaignsPage from '../pages/EmailCampaignsPage'
 import SettingsPage from '../pages/SettingsPage'
 import ShippingZonesPage from '../pages/ShippingZonesPage'
+import MaintenancePage from '../pages/MaintenancePage'
 import RolesPage from '../pages/RolesPage'
 import StaffPage from '../pages/StaffPage'
 import ReviewsPage from '../pages/ReviewsPage'
@@ -157,6 +158,7 @@ function AppRoutes() {
           <Route path="roles" element={protect(<RolesPage />, ['manage_roles'])} />
           <Route path="settings" element={protect(<SettingsPage />, ['manage_settings'])} />
           <Route path="shipping-zones" element={protect(<ShippingZonesPage />, ['manage_settings'])} />
+          <Route path="maintenance" element={protect(<MaintenancePage />, ['manage_settings'])} />
           {orderPaths.map(path => (
             <Route key={path} path={path} element={protect(<OrdersLayout />, ['view_orders'])} />
           ))}

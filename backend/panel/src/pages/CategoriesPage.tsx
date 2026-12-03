@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Boxes, Edit3, ExternalLink, HelpCircle, Info, Loader2, Plus, Search, ToggleLeft, ToggleRight, Trash2 } from 'lucide-react'
-import { deleteResource, listResource, resolveImageUrl, storefrontBaseUrl, updateResource } from '../services/api'
+import { deleteResource, listResource, thumbUrl, storefrontBaseUrl, updateResource } from '../services/api'
 import Pagination, { PageSizeSelect, usePageSize } from '../components/Pagination'
 import { DeleteConfirmDialog } from './ResourceShared'
 
@@ -380,7 +380,7 @@ export default function CategoriesPage() {
                 <tbody>
                   {pageItems.map((item: any, idx: number) => {
                     const parent = item.parentId ? parentMap.get(item.parentId) : null
-                    const resolvedImg = resolveImageUrl(item.imageUrl)
+                    const resolvedImg = thumbUrl(item.imageUrl)
                     const isChild = Boolean(item.parentId)
                     const childCount = childCountMap.get(item.id) || 0
                     const isToggling = togglingId === item.id

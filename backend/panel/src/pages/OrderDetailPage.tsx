@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, ArrowLeft, Check, CheckCircle2, ChevronRight, ClipboardCheck, Clock, CreditCard, Download, FileText, Loader2, Mail, Navigation, Package, PackageX, RefreshCcw, RotateCcw, ShoppingBag, Truck, XCircle } from 'lucide-react'
-import { apiBaseUrl, generateInvoice, getInvoice, getOrderDetail, transitionOrderStatus, updateOrderPayment, resolveImageUrl, apiFetch, downloadBlob, sendRecoveryEmail, listResource, resendOrderStatusEmail } from '../services/api'
+import { apiBaseUrl, generateInvoice, getInvoice, getOrderDetail, transitionOrderStatus, updateOrderPayment, thumbUrl, apiFetch, downloadBlob, sendRecoveryEmail, listResource, resendOrderStatusEmail } from '../services/api'
 import { displayValue } from './ResourceShared'
 import { useAdminAuth } from '../contexts/AdminAuthContext'
 import ShippingSection from '../components/ShippingSection'
@@ -439,7 +439,7 @@ export default function OrderDetailPage() {
                       <td className="py-3 pr-3">
                         <div className="flex items-center gap-2.5">
                           <div className="flex h-10 w-9 shrink-0 items-center justify-center overflow-hidden rounded border border-[var(--line)] bg-[var(--panel-strong)]">
-                            <img src={resolveImageUrl(item.imageUrl) || '/placeholder.png'} alt={String(item.name || '')}
+                            <img src={thumbUrl(item.imageUrl) || '/placeholder.png'} alt={String(item.name || '')}
                               className="h-full w-full object-contain"
                               onError={e => { (e.target as HTMLImageElement).style.display = 'none' }} />
                           </div>

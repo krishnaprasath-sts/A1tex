@@ -13,6 +13,17 @@ const nextConfig = {
       },
     ],
   },
+  // Photos, icons, fonts and the intro video in public/ were sent with "max-age=0", so every visit
+  // asked the server about each of them again. They are kept for 30 days now; a picture that has to
+  // change sooner should be uploaded under a new file name. API and uploaded photos set their own.
+  async headers() {
+    return [
+      {
+        source: '/:file((?!api/|uploads/|_next/).*\\.(?:png|jpe?g|webp|avif|gif|svg|ico|woff2?|ttf|otf|mp4|webm))',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=2592000' }],
+      },
+    ]
+  },
   async redirects() {
     const adminUrl = process.env.NEXT_PUBLIC_ADMIN_URL || 'http://localhost:5173'
     return [

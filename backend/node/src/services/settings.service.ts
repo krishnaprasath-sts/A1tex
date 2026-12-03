@@ -436,3 +436,38 @@ export function invalidateGuestDiscountPopupCache() {
   cachedGuestDiscountPopup = null
 }
 
+// ─── Maintenance mode ───────────────────────────────────────────────────────
+// One switch in the admin panel. While it is on the storefront shows only an "under maintenance"
+// page and new orders are refused. The admin panel and payment confirmations keep working.
+
+const MAINTENANCE_KEY = 'maintenance_mode'
+// Read again every few seconds instead of only when this process changes it, so the switch also
+// reaches the other API processes when the host runs more than one.
+const MAINTENANCE_CACHE_MS = 5000
+let cachedMaintenance: { enabled: boolean; readAt: number } | null = null
+
+/** What is stored under the maintenance setting, read as on/off. Anything unclear counts as off. */
+export function maintenanceEnabledFrom(value: unknown): boolean {
+  return Boolean(value && typeof value === 'object' && (value as Record<string, unknown>).enabled === true)
+}
+
+export async function isMaintenanceMode(): Promise<boolean> {
+  if (cachedMaintenance && Date.now() - cachedMaintenance.readAt < MAINTENANCE_CACHE_MS) return cachedMaintenance.enabled
+  try {
+    const setting = await Setting.findOne({ where: { key: MAINTENANCE_KEY } })
+    cachedMaintenance = { enabled: maintenanceEnabledFrom(setting?.get('value')), readAt: Date.now() }
+    return cachedMaintenance.enabled
+  } catch {
+    // The database could not be read: keep the last known answer, and never close the shop on a guess.
+    return cachedMaintenance?.enabled ?? false
+  }
+}
+
+export async function setMaintenanceMode(enabled: boolean, adminId?: number): Promise<boolean> {
+  const value = { enabled, changedAt: new Date().toISOString(), changedBy: adminId ?? null }
+  const [setting, created] = await Setting.findOrCreate({ where: { key: MAINTENANCE_KEY }, defaults: { key: MAINTENANCE_KEY, value } })
+  if (!created) await setting.update({ value })
+  cachedMaintenance = { enabled, readAt: Date.now() }
+  return enabled
+}
+

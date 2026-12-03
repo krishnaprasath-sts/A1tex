@@ -72,6 +72,7 @@ import {
   getShiprocketTracking,
   cancelShiprocketShipment,
 } from './controllers/shiprocket.controller.js'
+import { getMaintenanceMode, updateMaintenanceMode } from './controllers/maintenance.controller.js'
 import { requirePermission, type PermissionKey } from '../../middleware/permissions.js'
 import { listStaff, createStaff, updateStaff, deleteStaff } from './controllers/staff.controller.js'
 import { listRoles, createRole, updateRole, deleteRole } from './controllers/roles.controller.js'
@@ -219,6 +220,10 @@ router.get('/orders/:stage/invoices/pdf', requirePermission('manage_invoices'), 
 router.get('/orders/:id/pdf', requirePermission('view_orders'), asyncHandler(getOrderPdf))
 router.post('/orders/:id/send-recovery-email', requirePermission('view_orders'), asyncHandler(sendRecoveryEmail))
 router.post('/orders/:id/resend-status-email', requirePermission('view_orders'), asyncHandler(resendOrderStatusEmail))
+
+// Maintenance mode: every admin can see whether the storefront is closed; changing it is a settings job
+router.get('/maintenance', asyncHandler(getMaintenanceMode))
+router.put('/maintenance', requirePermission('manage_settings'), asyncHandler(updateMaintenanceMode))
 
 // Shiprocket: book a courier, print the label, track or cancel the shipment for one order
 router.get('/shiprocket/status', requirePermission('manage_settings'), asyncHandler(getShiprocketStatus))

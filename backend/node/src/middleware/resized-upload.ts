@@ -24,18 +24,49 @@ const WEBP_QUALITY = 78
 
 type Sharp = (input: string) => any
 let sharpLoad: Promise<Sharp | null> | null = null
+/** Why resizing is switched off on this host, in a few plain words; empty while it works. */
+let unavailableReason = ''
+
+/** The first line of an error, without file paths, short enough for a response header. */
+export function shortReason(err: unknown): string {
+  const message = String((err as any)?.message || err || 'unknown error')
+  const firstLine = message.split(/\r?\n/).map(line => line.trim()).find(Boolean) || 'unknown error'
+  return firstLine
+    .replace(/[A-Za-z]:\\[^\s"']+/g, '<path>') // Windows paths
+    .replace(/\/[^\s"']*\/[^\s"']*/g, '<path>') // Unix paths
+    .replace(/[^\x20-\x7e]/g, '?')
+    .slice(0, 140)
+}
 
 // sharp has no prebuilt binary for some older hosts; without it images are simply served unresized.
 function loadSharp(): Promise<Sharp | null> {
   if (!sharpLoad) {
     sharpLoad = import('sharp')
       .then(mod => mod.default as unknown as Sharp)
-      .catch(() => {
-        console.warn('[resized-upload] sharp could not be loaded: uploaded images are served at their original size.')
+      .catch(err => {
+        unavailableReason = `image library not loaded: ${shortReason(err)}`
+        console.warn('[resized-upload] sharp could not be loaded: uploaded images are served at their original size.', err?.message)
         return null
       })
   }
   return sharpLoad
+}
+
+// A page of new photos asks for dozens of copies at once. Only a few are made at a time, so a
+// small host is not pushed out of memory; the rest wait their turn.
+const MAX_RESIZES_AT_ONCE = 3
+let resizing = 0
+const waiting: Array<() => void> = []
+
+async function withResizeSlot<T>(work: () => Promise<T>): Promise<T> {
+  if (resizing >= MAX_RESIZES_AT_ONCE) await new Promise<void>(resolve => waiting.push(resolve))
+  resizing++
+  try {
+    return await work()
+  } finally {
+    resizing--
+    waiting.shift()?.()
+  }
 }
 
 /** The width that will be served for a requested one: the next size up, capped at the largest. */
@@ -82,11 +113,11 @@ async function makeCopy(filename: string, width: number): Promise<string | null>
   // Written under a temporary name first: a request arriving mid-write never gets half a file.
   const temp = `${target}.${process.pid}.${Date.now()}.tmp`
   try {
-    await sharp(source)
+    await withResizeSlot(() => sharp(source)
       .rotate() // apply the camera's orientation before the metadata is dropped
       .resize({ width, withoutEnlargement: true })
       .webp({ quality: WEBP_QUALITY })
-      .toFile(temp)
+      .toFile(temp))
     await fs.promises.rename(temp, target)
     return target
   } catch (err: any) {
@@ -117,16 +148,25 @@ export async function serveResizedUpload(req: Request, res: Response, next: Next
   const filename = resizableFilename(req.path)
   if (!filename) return next()
 
+  // No smaller copy could be made, so the original goes out instead. It is cached only briefly
+  // (a browser must not keep a multi-megabyte photo for this address once resizing works again),
+  // and a header says why, so the cause can be read from outside the server.
+  const serveOriginal = () => {
+    res.setHeader('Cache-Control', 'public, max-age=300')
+    res.setHeader('X-Image-Resize', `off; ${unavailableReason || 'this photo could not be resized'}`)
+    next()
+  }
+
   try {
     const file = await resizedCopy(filename, width)
-    if (!file) return next()
+    if (!file) return serveOriginal()
     res.type('image/webp')
     res.setHeader('Cache-Control', 'public, max-age=2592000, immutable')
     // The cache folder name starts with a dot, which sendFile refuses unless told otherwise.
     res.sendFile(file, { dotfiles: 'allow' }, err => {
-      if (err && !res.headersSent) next()
+      if (err && !res.headersSent) serveOriginal()
     })
   } catch {
-    next()
+    serveOriginal()
   }
 }

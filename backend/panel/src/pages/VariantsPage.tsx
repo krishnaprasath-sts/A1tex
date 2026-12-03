@@ -5,7 +5,7 @@ import {
   ArrowLeft, Check, ChevronDown, ChevronRight, Copy, Edit3, FileUp, Image as ImageIcon,
   Layers, Loader2, Plus, Search, Trash2, X,
 } from 'lucide-react'
-import { createVariant, deleteVariant, deleteVariantImage, downloadVariantImportSampleUrl, importVariants, listAllVariants, listResource, resolveImageUrl, updateVariant, uploadVariantImage, uploadVariantMainImage } from '../services/api'
+import { createVariant, deleteVariant, deleteVariantImage, downloadVariantImportSampleUrl, importVariants, listAllVariants, listResource, resolveImageUrl, thumbUrl, updateVariant, uploadVariantImage, uploadVariantMainImage } from '../services/api'
 import Pagination, { PageSizeBar, usePageSize } from '../components/Pagination'
 import { SIZE_PRESETS, SIZE_LABELS, addSize, buildSizeStock, coerceAudience, toggleSize } from '../services/sizePresets'
 import { DeleteConfirmDialog, itemLabel } from './ResourceShared'
@@ -677,7 +677,7 @@ export default function VariantsPage() {
                       <span className="w-4" />
                     )}
                     {product.imageUrl && (
-                      <img src={resolveImageUrl(product.imageUrl)} alt="" className="h-10 w-8 rounded object-cover" />
+                      <img src={thumbUrl(product.imageUrl)} alt="" className="h-10 w-8 rounded object-cover" />
                     )}
                     <div className="flex-1 min-w-0">
                       <p className="truncate font-medium text-gray-900">{product.name}</p>
@@ -908,7 +908,7 @@ export default function VariantsPage() {
             >
               {v.colorHex && <span className="inline-block h-3 w-3 shrink-0 rounded-full border border-[var(--line)]" style={{ backgroundColor: v.colorHex }} />}
               <span className="font-medium">{v.colorName}</span>
-              {v.imageUrl && <img src={resolveImageUrl(v.imageUrl)} alt="" className="h-8 w-8 shrink-0 rounded object-cover ml-auto" />}
+              {v.imageUrl && <img src={thumbUrl(v.imageUrl)} alt="" className="h-8 w-8 shrink-0 rounded object-cover ml-auto" />}
               <ChevronDown className="h-3 w-3 text-[var(--muted)]" />
             </button>
           ))}

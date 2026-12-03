@@ -11,6 +11,7 @@ import * as catalogController from './controllers/catalog.controller.js'
 import * as orderController from './controllers/order.controller.js'
 import * as reviewController from './controllers/review.controller.js'
 import { getShippingCharge } from './controllers/shipping-charge.controller.js'
+import { getMaintenanceMode, refuseDuringMaintenance } from '../admin/controllers/maintenance.controller.js'
 
 const UPLOADS_DIR = path.resolve(process.cwd(), 'uploads')
 
@@ -58,7 +59,8 @@ router.get('/shipping-config', asyncHandler(catalogController.getShippingConfigu
 router.get('/guest-discount-popup', asyncHandler(catalogController.getGuestDiscountPopupConfiguration))
 
 /* ── Order / Payment / Shipping Routes ─── */
-router.post('/orders', optionalCustomerAuth, asyncHandler(orderController.createOrder))
+router.get('/maintenance', asyncHandler(getMaintenanceMode))
+router.post('/orders', asyncHandler(refuseDuringMaintenance), optionalCustomerAuth, asyncHandler(orderController.createOrder))
 router.get('/orders', requireCustomerAuth, asyncHandler(orderController.getOrders))
 router.get('/orders/auto-discount', optionalCustomerAuth, asyncHandler(orderController.getAutoDiscount))
 router.get('/orders/track', asyncHandler(orderController.trackOrder))
@@ -106,7 +108,7 @@ router.get('/pincode/:pincode', asyncHandler(async (req, res) => {
 router.get('/shipping-charge', asyncHandler(getShippingCharge))
 router.post('/orders/calculate-shipping', asyncHandler(orderController.calculateShipping))
 router.post('/orders/validate-coupon', optionalCustomerAuth, asyncHandler(orderController.validateCoupon))
-router.post('/orders/create-razorpay-order', optionalCustomerAuth, asyncHandler(orderController.createRazorpayOrder))
+router.post('/orders/create-razorpay-order', asyncHandler(refuseDuringMaintenance), optionalCustomerAuth, asyncHandler(orderController.createRazorpayOrder))
 router.post('/orders/verify-payment', optionalCustomerAuth, asyncHandler(orderController.verifyPayment))
 router.post('/orders/:id/confirm-cod', optionalCustomerAuth, asyncHandler(orderController.confirmCodOrder))
 

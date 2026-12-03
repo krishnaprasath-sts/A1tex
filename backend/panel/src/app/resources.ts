@@ -18,6 +18,7 @@ import {
   Truck,
   Users,
   UserCheck,
+  Wrench,
   XCircle,
   Mail,
   Shield,
@@ -129,6 +130,7 @@ export const sidebarItems: SidebarEntry[] = [
     children: [
       { path: '/settings', label: 'Free Shipping Rules', Icon: Settings, permission: 'manage_settings' },
       { path: '/shipping-zones', label: 'Shipping Zones & Rates', Icon: Truck, permission: 'manage_settings' },
+      { path: '/maintenance', label: 'Website Maintenance', Icon: Wrench, permission: 'manage_settings' },
       { path: '/staff', label: 'Staff Management', Icon: UserCheck, permission: 'manage_staff' },
       { path: '/roles', label: 'Roles & Permissions', Icon: Shield, permission: 'manage_roles' },
     ],

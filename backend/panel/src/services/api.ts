@@ -59,6 +59,19 @@ export function resolveImageUrl(value: unknown) {
   return url
 }
 
+/**
+ * A small copy of an uploaded photo for lists and thumbnails. The API answers `?w=` on its own
+ * uploads with a resized WebP copy, so a table of products no longer downloads every photo at
+ * camera size. Anything else (another site's image, an SVG, a preview being edited) is returned
+ * unchanged.
+ */
+export function thumbUrl(value: unknown, width = 160) {
+  const url = resolveImageUrl(value)
+  const uploads = `${originFromUrl(getApiBaseUrl())}/uploads/`
+  if (!url || !url.startsWith(uploads) || !/^[^?#]+\.(jpe?g|png|webp)$/i.test(url)) return url
+  return `${url}?w=${width}`
+}
+
 type ApiOptions = RequestInit & {
   timeoutMs?: number
 }
@@ -955,4 +968,13 @@ export function markOrderPacked(orderId: number | string) {
   return apiFetch<{ ok: boolean; status: string }>(`/admin/orders/${orderId}/pack`, { method: 'PATCH' })
 }
 
+// ─── Maintenance mode ───────────────────────────────────────────
 
+/** Whether the storefront is showing its "under maintenance" page instead of the shop. */
+export function getMaintenanceMode() {
+  return apiFetch<{ enabled: boolean }>('/admin/maintenance')
+}
+
+export function setMaintenanceMode(enabled: boolean) {
+  return apiFetch<{ enabled: boolean }>('/admin/maintenance', { method: 'PUT', body: JSON.stringify({ enabled }) })
+}

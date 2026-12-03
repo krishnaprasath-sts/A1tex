@@ -1186,7 +1186,7 @@ export default function ProductFormPage() {
             <div className="space-y-4">
               <p className="text-[12px] leading-relaxed text-[var(--muted)]">
                 Packed weight and size of <strong className="text-[var(--text)]">one piece</strong>. Used to book the courier
-                (Shiprocket) and to work out shipping at checkout.
+                and to work out shipping at checkout.
               </p>
 
               <FieldWithTooltip label="Weight (kg)" required tooltip="Weight of one piece with its packing. 500 g = 0.5">

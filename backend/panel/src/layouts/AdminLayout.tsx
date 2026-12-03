@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronDown, LogOut, Menu, X } from 'lucide-react'
-import { getOrderPipelineCounts } from '../services/api'
+import { AlertTriangle, ChevronDown, LogOut, Menu, X } from 'lucide-react'
+import { getMaintenanceMode, getOrderPipelineCounts } from '../services/api'
 import { isSidebarSection, sidebarItems, type SidebarEntry } from '../app/resources'
 import { useAdminAuth } from '../contexts/AdminAuthContext'
 
@@ -67,6 +67,14 @@ export default function AdminLayout() {
     refetchOnWindowFocus: false,
   })
   const counts = countsData?.counts || {}
+
+  // A closed shop sells nothing, so every admin is reminded on every page while maintenance mode is on.
+  const { data: maintenance } = useQuery({
+    queryKey: ['maintenance-mode'],
+    queryFn: getMaintenanceMode,
+    staleTime: 60000,
+    refetchInterval: 60000,
+  })
 
   const closeMobile = useCallback(() => setMobileOpen(false), [])
 
@@ -328,6 +336,16 @@ export default function AdminLayout() {
             )}
           </div>
         </header>
+
+        {maintenance?.enabled && (
+          <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-amber-300 bg-amber-100 px-4 py-2.5 text-[13px] text-amber-950 lg:px-6">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700" />
+            <span><strong className="font-bold">The website is under maintenance.</strong> Customers cannot see the shop or place orders.</span>
+            {hasPermission('manage_settings') && location.pathname !== '/maintenance' && (
+              <NavLink to="/maintenance" className="font-bold underline underline-offset-2 hover:no-underline">Turn it off</NavLink>
+            )}
+          </div>
+        )}
 
         <main className="px-4 py-5 md:px-6 md:py-6 lg:px-8 lg:py-7">
           <Outlet />
