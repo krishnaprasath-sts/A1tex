@@ -8,10 +8,13 @@ import { Admin } from './models/index.js'
 import { expireOldCoupons } from './services/coupon-expiry.service.js'
 import { syncAllPendingOrders } from './services/razorpay-sync.service.js'
 import { verifyEmailTransport } from './services/email.service.js'
+import { repairRepeatedInvoiceNumbers } from './services/invoice.service.js'
 
 async function start() {
   await assertDatabaseConnection()
   await runMigrations()
+  // Invoices that were given a number already in use get a letter after it (see invoice.service).
+  await repairRepeatedInvoiceNumbers()
 
   // Super admin initialization
   const superAdminList = [

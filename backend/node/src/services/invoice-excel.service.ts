@@ -105,7 +105,8 @@ function invoiceSortKey(inv: Record<string, unknown>): { date: number; seq: numb
   const rawDate = inv.invoiceDate || order.createdAt
   const date = rawDate ? new Date(rawDate as string).getTime() : 0
   const invNo = String(inv.invoiceNumber || order.orderNumber || '')
-  const seqMatch = invNo.match(/(\d+)\s*$/)
+  // A renumbered duplicate ends in a letter (INV-2026-01525A) and sorts right after its original.
+  const seqMatch = invNo.match(/(\d+)[A-Za-z]?\s*$/)
   return {
     date: isNaN(date) ? 0 : date,
     seq: seqMatch ? parseInt(seqMatch[1], 10) : 0,
